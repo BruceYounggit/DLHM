@@ -1,0 +1,18 @@
+# Results & logs
+results/
+results_s2/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# IDE
+.idea/
+.vscode/
+
+# Notes
+idea
+prompt
+watchout.txt
+工作要点

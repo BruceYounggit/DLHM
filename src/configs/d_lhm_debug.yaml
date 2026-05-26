@@ -1,0 +1,123 @@
+# ============ 路径配置 ============
+paths:
+  vggt_path: '/mnt/d/yunfei/VGGT/checkpoint/model.pt'
+  pretrained_path: '/mnt/d/yunfei/LHM/pretrained_models'
+  smplx_path: '/mnt/d/yunfei/LHM/pretrained_models/human_model_files/smplx'
+
+# ============ 数据配置 ============
+data:
+  train_dataset: 'MVHumanNetpp'         # 'DNARendering' | 'MVHumanNetpp'
+  test_dataset: 'MVHumanNetpp'          # 'ActorsHQ' | 'MVHumanNetpp' (val split)
+  train_dataroot: '/mnt/d/Datasets/MVHumanNet++/train'
+  processed_train_dataroot: '/mnt/d/yunfei/Diffuman4D/data/dna_rendering_processed/0012_09'  # DNA-Rendering fallback
+  test_dataroot: null
+
+  # MVHumanNet++ specific
+  mvhumannetpp:
+    # train_seqs/val_seqs are auto-discovered from data_root.
+    # Values below only used as fallback when auto-discovery finds nothing.
+    train_seqs: []
+    val_seqs:   []
+    num_cameras: 16
+    frame_step: 25  # frames at 0025, 0050, ...
+
+# ============ 调试模式 ============
+debug:
+  overfit_single_sequence: true
+  sequence_id: '0012_09'
+  num_frames: 16
+  num_views: 4
+  image_size: 512
+
+# ============ 模型配置 ============
+model:
+  uv_resolution: 512
+  num_gaussians_max: 60000
+  sh_degree: 3
+  feature_dim: 1024
+
+  encoder:
+    backbone: 'dinov2_vitb14'
+    use_lhm_pretrained: true
+    use_head_pyramid: true
+    use_vggt: false
+
+  temporal:
+    enabled: true
+    num_layers: 4
+    type: 'spatiotemporal_attention'
+
+  decoder:
+    type: 'multihead_unet'
+    base_channels: 64
+    num_heads: 6   # +1 rigidity head
+
+  deformation:
+    enabled: true
+    use_velocity: true
+    use_acceleration: true
+    max_offset_cm: 2.0
+    max_scale_delta: 0.2
+
+  # Stage 3: Identity-adaptive conditioning
+  identity:
+    dim: 256
+    num_identities: 6658  # overridden dynamically at runtime
+
+  # Stage 3: Semantic-aware Gaussian decomposition
+  semantic:
+    num_classes: 3
+    entropy_weight: 0.01
+    smoothness_weight: 0.001
+    rigidity_prior_weight: 0.01
+
+  # Stage 3 v7: Residual Gaussian refinement head
+  residual:
+    enabled: true           # false = fall back to v6 behaviour
+    num_residual: 2048      # additional learnable-query Gaussians
+    num_layers: 4           # transformer decoder layer count
+    num_heads: 4            # multi-head attention head count
+    spatial_downsample: 4   # stride-k conv on UV features before cross-attn
+                            #   k=1: full res (slow), k=4: 16× fewer tokens
+    confidence_sparsity_weight: 0.0    # L1 penalty on residual confidences (disabled for warm-up)
+
+  # v8: Structured-sparse persistent + error-gated residual
+  v8:
+    uv_dropout_rate: 0.25         # P0: fraction of persistent Gaussians dropped per step
+    temporal_gate_on: true        # P1: gate residuals in temporally unstable UV regions
+    delta_loss_weight: 0.05       # P2: weight on frame-difference depth/normal Δ-loss
+
+  # SMPL-X body scale: < 1.0 shrinks the body silhouette (default 0.95)
+  smpl_scale: 0.9
+
+# ============ 训练配置 ============
+training:
+  stage: 0   # 0 = debug_overfit: direct per-Gaussian params, no shared decoder
+  optimizer: 'adamw'
+  learning_rate: 1.0e-4
+  weight_decay: 1.0e-4
+  scheduler: 'cosine'
+  max_steps: 20000
+  batch_size: 1
+  precision: 'bf16-mixed'
+
+  loss_weights:
+    render: 1.0
+    mask: 0.1
+    perceptual: 0.5
+    temporal_velocity: 0.05
+    temporal_accel: 0.02
+    topology: 0.01
+    canonical_offset: 0.001
+    flow: 0.1
+    depth: 0.1
+    normal: 0.05
+
+# ============ 日志 ============
+logging:
+  use_wandb: true
+  project_name: 'd-lhm-debug'
+  log_every_n_steps: 50
+  val_every_n_steps: 1000
+  save_every_n_steps: 5000
+  output_dir: './outputs/d_lhm_debug'

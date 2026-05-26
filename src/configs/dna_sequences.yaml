@@ -1,0 +1,48 @@
+# DNA-Rendering Part1 — Sequence inventory and train/val split
+#
+# Source: /mnt/d/Datasets/DNA-Rendering/Part1/dna_rendering_part1_main/
+# Processed data: /mnt/d/yunfei/Diffuman4D/data/dna_rendering_processed/
+#
+# All 14 Part1 sequences listed below. 0018_05 is missing processed data.
+
+part1:
+  all:
+    - "0012_09"
+    - "0018_05"   # MISSING — no processed data
+    - "0019_06"
+    - "0022_10"
+    - "0025_11"
+    - "0031_03"
+    - "0034_04"
+    - "0094_02"
+    - "0095_01"
+    - "0097_04"
+    - "0111_08"
+    - "0235_11"
+    - "0241_10"
+    - "0307_03"
+
+  available:  # exist in dna_rendering_processed/
+    - "0012_09"
+    - "0019_06"
+    - "0022_10"
+    - "0025_11"
+    - "0031_03"
+    - "0034_04"
+    - "0094_02"
+    - "0095_01"
+    - "0097_04"
+    - "0111_08"
+    - "0235_11"
+    - "0241_10"
+    - "0307_03"
+
+# Stage 1 — single-frame static modeling
+# Train: 0012_09 (existing debug sequence, well-validated)
+# Val:   0034_04 (randomly selected, 225 frames, different identity)
+stage1:
+  train: "0012_09"
+  val: "0034_04"
+
+# Data root for processed sequences
+data_root: "/mnt/d/yunfei/Diffuman4D/data/dna_rendering_processed"

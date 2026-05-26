@@ -1,0 +1,15 @@
+
+vggt_path:  '/mnt/d/yunfei/VGGT/checkpoint/model.pt'
+train_dataset: 'DNARendering'
+test_dataset: 'Actors HQ'
+train_dataroot: '/mnt/d/Datasets/DNA-Rendering' 
+processed_train_dataroot: '/mnt/d/yunfei/Diffuman4D/data/dna_rendering_processed/0012_09'
+test_dataroot: None
+pretrained_path: '/mnt/d/yunfei/LHM/pretrained_models'
+
+
+
+
+
+
+
