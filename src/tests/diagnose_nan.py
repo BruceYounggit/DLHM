@@ -8,13 +8,13 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 sys.path.insert(0, '/mnt/d/yunfei/LHM')
 
 from omegaconf import OmegaConf
-from src.models.d_lhm_v8 import DLHMv8
+from src.models.gdhm_v8 import GDHMv8
 from src.data.mvhumannetpp import MVHumanNetppDataset
 
 DEVICE = 'cuda:0'
 SEED = 42
 
-cfg = OmegaConf.load(os.path.join(os.path.dirname(__file__), '..', 'configs', 'd_lhm_debug.yaml'))
+cfg = OmegaConf.load(os.path.join(os.path.dirname(__file__), '..', 'configs', 'gdhm_debug.yaml'))
 cfg.training.stage = 1
 cfg.model.uv_resolution = 256
 cfg.model.feature_dim = 256
@@ -40,7 +40,7 @@ np.random.seed(SEED)
 torch.manual_seed(SEED)
 
 print("Loading model...")
-model = DLHMv8(cfg).to(DEVICE)
+model = GDHMv8(cfg).to(DEVICE)
 
 print("Loading dataset (single identity: 102729)...")
 ds = MVHumanNetppDataset(

@@ -1,4 +1,4 @@
-# D-LHM v7: Persistent + Adaptive Residual Gaussian Representation
+# GDHM v7: Persistent + Adaptive Residual Gaussian Representation
 
 ## Problem (from v6)
 
@@ -76,26 +76,26 @@ Persistent and residual `GaussianParams` are concatenated along the N_gs dimensi
 | File | Status | Description |
 |------|--------|-------------|
 | `src/models/residual_head.py` | **NEW** | ResidualGaussianHead + ResidualDecoderLayer |
-| `src/models/d_lhm_v7.py` | **NEW** | DLHMv7 model (based on v6 + residual head) |
+| `src/models/gdhm_v7.py` | **NEW** | GDHMv7 model (based on v6 + residual head) |
 | `src/tests/test_stage3_multiseq_v7.py` | **NEW** | v7 test script (based on v6 + residual CLI args) |
 | `src/utils/smplx_utils.py` | MODIFIED | Added `build_full_weight_map()` for full (H,W,J) weight map |
-| `src/configs/d_lhm_debug.yaml` | MODIFIED | Added `model.residual` config section |
+| `src/configs/gdhm_debug.yaml` | MODIFIED | Added `model.residual` config section |
 
 ### Usage
 
 ```bash
 # Full v7 pretrain (with residuals, 2048)
-python DLHM/src/tests/test_stage3_multiseq_v7.py \
+python GDHM/src/tests/test_stage3_multiseq_v7.py \
     --steps 3000 --uv 256 --feat 256 --base_ch 64 --image_size 256 \
     --depth_weight 0.1 --normal_weight 0.05 \
     --num_residual 2048 --residual_sparsity_weight 0.001 \
-    --gpu 2 --out DLHM/results/stage3/v7_pretrain
+    --gpu 2 --out GDHM/results/stage3/v7_pretrain
 
 # Fallback to v6 behaviour (no residuals)
-python DLHM/src/tests/test_stage3_multiseq_v7.py \
+python GDHM/src/tests/test_stage3_multiseq_v7.py \
     --steps 3000 --uv 256 --feat 256 \
     --no_residual \
-    --gpu 2 --out DLHM/results/stage3/v7_nors
+    --gpu 2 --out GDHM/results/stage3/v7_nors
 ```
 
 ### Parameter Count

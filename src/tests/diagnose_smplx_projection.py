@@ -2,10 +2,10 @@
 Diagnose SMPL-X mesh silhouette projection vs GT human mask.
 
 Compares different transl sources and orientation strategies.
-Saves comprehensive comparison images to DLHM/results/current_progress/.
+Saves comprehensive comparison images to GDHM/results/current_progress/.
 
 Usage:
-    conda run -n diffuman4d python DLHM/src/tests/diagnose_smplx_projection.py
+    conda run -n diffuman4d python GDHM/src/tests/diagnose_smplx_projection.py
 """
 
 import json, os, sys, time
@@ -24,7 +24,7 @@ import smplx
 
 DEVICE = 'cuda' if torch.cuda.is_available() else 'cpu'
 DATA_ROOT = '/mnt/d/yunfei/Diffuman4D/data/dna_rendering_processed/0012_09'
-OUT_DIR = '/mnt/d/yunfei/LHM/DLHM/results/current_progress'
+OUT_DIR = '/mnt/d/yunfei/LHM/GDHM/results/current_progress'
 SMPLX_MODEL_DIR = '/mnt/d/yunfei/LHM/pretrained_models/human_model_files'
 
 os.makedirs(OUT_DIR, exist_ok=True)

@@ -2,9 +2,9 @@
 # Continuation: v5 (LPIPS) → v6 (rigidity entropy) → v7 (fine-tune)
 set -e
 cd /mnt/d/yunfei/LHM
-BASE="/mnt/d/yunfei/LHM/DLHM/results/stage2"
+BASE="/mnt/d/yunfei/LHM/GDHM/results/stage2"
 PY="/root/miniconda3/envs/diffuman4d/bin/python"
-SC="DLHM/src/tests/test_stage2_mvhpp.py"
+SC="GDHM/src/tests/test_stage2_mvhpp.py"
 CM="--steps 1000 --num_frames 8 --num_views 4 --uv 256 --feat 256 --base_ch 32 --gpu 1 --cache_chunk 8 --vis_every 200"
 DF="--temporal_type temporal_conv3d --deform_hidden 256 --deform_layers 7 --max_offset_cm 5.0 --vel_weight 0.1 --accel_weight 0.04"
 

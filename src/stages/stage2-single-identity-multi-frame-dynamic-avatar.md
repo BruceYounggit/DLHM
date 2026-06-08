@@ -1,12 +1,12 @@
 # skill.md
-# Stage1 Dynamic DLHM Experiment Skill
+# Stage1 Dynamic GDHM Experiment Skill
 # Feed-Forward Persistent 4D Gaussian Avatar Modeling
 
 ---
 
 # Objective
 
-Stage1 focuses on extending DLHM from:
+Stage1 focuses on extending GDHM from:
 
 - static single-frame avatar reconstruction
 
@@ -114,7 +114,7 @@ Chunk-wise streaming provides:
 - persistent Gaussian identity
 - reduced memory consumption
 
-This design is more suitable for DLHM than global temporal transformers.
+This design is more suitable for GDHM than global temporal transformers.
 
 ---
 
@@ -511,6 +511,6 @@ Future work may integrate:
 
 # Final Goal
 
-The final objective of DLHM is:
+The final objective of GDHM is:
 
 > Feed-forward persistent semantic-aware 4D Gaussian avatar modeling with realistic clothed human dynamics and temporally stable novel-view rendering.

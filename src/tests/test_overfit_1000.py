@@ -15,12 +15,12 @@ sys.path.insert(0, '/mnt/d/yunfei/LHM')
 import torch
 import torch.nn.functional as F
 from omegaconf import OmegaConf
-from src.models.d_lhm import DLHM, _compute_psnr
+from src.models.gdhm import GDHM, _compute_psnr
 from src.data.debug_dataset import DebugSingleSequenceDataset
 from torch.utils.data import DataLoader
 
 
-CFG_PATH  = os.path.join(os.path.dirname(__file__), '..', 'configs', 'd_lhm_debug.yaml')
+CFG_PATH  = os.path.join(os.path.dirname(__file__), '..', 'configs', 'gdhm_debug.yaml')
 DATA_ROOT = '/mnt/d/yunfei/Diffuman4D/data/dna_rendering_processed/0012_09'
 DEVICE    = 'cuda' if torch.cuda.is_available() else 'cpu'
 N_STEPS   = 1000
@@ -60,7 +60,7 @@ def main():
                else v
              for k, v in batch.items()}
 
-    model = DLHM(cfg).to(DEVICE)
+    model = GDHM(cfg).to(DEVICE)
     optimizer = torch.optim.Adam(model.parameters(), lr=cfg.training.learning_rate)
 
     print(f"Starting {N_STEPS}-step overfit on 1 frame, 1 view, 256px…")

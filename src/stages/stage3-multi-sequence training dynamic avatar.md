@@ -1,4 +1,4 @@
-你现在的 DLHM 已经具备了较强的单身份静态重建能力，当前在多 Identity 联合训练下出现的渲染模糊，本质问题并不在 dynamic modeling，而在于：
+你现在的 GDHM 已经具备了较强的单身份静态重建能力，当前在多 Identity 联合训练下出现的渲染模糊，本质问题并不在 dynamic modeling，而在于：
 
 > 不同 identity 的 geometry、appearance 与 motion 被共享 latent space 过度平均化。
 
@@ -28,9 +28,9 @@
 
 而不是完全 zero-shot generalized reconstruction。
 
-因此，接下来建议将整个 DLHM 扩展方向聚焦为：
+因此，接下来建议将整个 GDHM 扩展方向聚焦为：
 
-# Identity-Adaptive Dynamic DLHM
+# Identity-Adaptive Dynamic GDHM
 
 核心思想是：
 
@@ -98,7 +98,7 @@ identity token 可以来自：
 * 每个 chunk 建模局部动态
 * 使用 memory token 维护 temporal persistence
 
-由于 DLHM 本身基于 UV-space correspondence，因此它天然适合 streaming temporal modeling，而不是全局 attention。
+由于 GDHM 本身基于 UV-space correspondence，因此它天然适合 streaming temporal modeling，而不是全局 attention。
 
 训练策略方面，建议继续采用：
 

@@ -12,14 +12,14 @@ Directory structure (confirmed by inspection):
                                    Run scripts/preprocess_smplx_dna.py to generate.
 
 SMPL-X source: MultiHMR via LHM's Video2MotionPipeline.
-  Run: python DLHM/src/scripts/preprocess_smplx_dna.py --data_root <data_root>
+  Run: python GDHM/src/scripts/preprocess_smplx_dna.py --data_root <data_root>
   Output: smplx_params_mhmr/*.json  (same format as LHM's motion sequences)
 
 __getitem__ output:
   images:        (N_view, T, 3, H, W)  float32 in [0, 1]
   masks:         (N_view, T, 1, H, W)  float32 in [0, 1]
   Ks:            (N_view, 3, 3)        camera intrinsics
-  viewmats:      (N_view, 4, 4)        c2w transforms (OpenGL convention → negated in d_lhm.py)
+  viewmats:      (N_view, 4, 4)        c2w transforms (OpenGL convention → negated in gdhm.py)
   smplx_params:  dict of (T, ...) tensors
   frame_ids:     (T,) int
   view_ids:      (N_view,) int
@@ -115,7 +115,7 @@ class DebugSingleSequenceDataset(Dataset):
         if not self._smplx_available:
             print(
                 f"[WARN] smplx_params_mhmr/ not found in {data_root}.\n"
-                "  Run:  python DLHM/src/scripts/preprocess_smplx_dna.py "
+                "  Run:  python GDHM/src/scripts/preprocess_smplx_dna.py "
                 f"--data_root {data_root}\n"
                 "  Estimating transl from poses_3d/ keypoints as fallback."
             )

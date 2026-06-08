@@ -7,7 +7,7 @@ saved in smplx_params_mhmr/ in LHM-compatible JSON format, with translations
 converted from camera space to world space using the camera calibration.
 
 Usage (from the LHM repo root):
-    conda run -n diffuman4d python DLHM/src/scripts/preprocess_smplx_dna.py \
+    conda run -n diffuman4d python GDHM/src/scripts/preprocess_smplx_dna.py \
         --data_root /mnt/d/yunfei/Diffuman4D/data/dna_rendering_processed/0012_09 \
         --model_path ./pretrained_models/human_model_files \
         --camera_id 00

@@ -4,9 +4,9 @@ set -e
 
 GPU=${GPU:-1}
 STEPS=${STEPS:-1000}
-BASE_DIR="/mnt/d/yunfei/LHM/DLHM/results/stage2"
+BASE_DIR="/mnt/d/yunfei/LHM/GDHM/results/stage2"
 PYTHON="/root/miniconda3/envs/diffuman4d/bin/python"
-SCRIPT="DLHM/src/tests/test_stage2_mvhpp.py"
+SCRIPT="GDHM/src/tests/test_stage2_mvhpp.py"
 COMMON="--steps $STEPS --num_frames 8 --num_views 4 --uv 256 --feat 256 --base_ch 32 --gpu $GPU --cache_chunk 8 --vis_every 200"
 
 cd /mnt/d/yunfei/LHM

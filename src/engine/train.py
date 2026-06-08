@@ -1,8 +1,8 @@
 """
-Training entrypoint for D-LHM using PyTorch Lightning.
+Training entrypoint for GDHM using PyTorch Lightning.
 
 Usage:
-    python -m src.engine.train --config configs/d_lhm_debug.yaml
+    python -m src.engine.train --config configs/gdhm_debug.yaml
 """
 
 from __future__ import annotations
@@ -13,14 +13,14 @@ import pytorch_lightning as pl
 from omegaconf import OmegaConf
 from torch.utils.data import DataLoader
 
-from ..models.d_lhm import DLHM
+from ..models.gdhm import GDHM
 from ..data.debug_dataset import DebugSingleSequenceDataset
 from .vis_callback import VisCallback
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--config', default='configs/d_lhm_debug.yaml')
+    parser.add_argument('--config', default='configs/gdhm_debug.yaml')
     parser.add_argument('--ckpt', default=None, help='Resume from checkpoint')
     args = parser.parse_args()
 
@@ -52,7 +52,7 @@ def main():
     val_dl = DataLoader(val_ds, batch_size=1, shuffle=False, num_workers=2)
 
     # ---- Model ----
-    model = DLHM(cfg)
+    model = GDHM(cfg)
 
     # ---- Callbacks ----
     from pytorch_lightning.callbacks import ModelCheckpoint, LearningRateMonitor
@@ -63,7 +63,7 @@ def main():
     )
     lr_cb  = LearningRateMonitor(logging_interval='step')
     vis_cb = VisCallback(
-        vis_dir='DLHM/results',
+        vis_dir='GDHM/results',
         run_name=cfg.logging.project_name,
         every_n_steps=cfg.logging.val_every_n_steps,
     )

@@ -4,9 +4,9 @@
 # No LPIPS — removed per user request.
 set -e
 cd /mnt/d/yunfei/LHM
-BASE="/mnt/d/yunfei/LHM/DLHM/results/stage2"
+BASE="/mnt/d/yunfei/LHM/GDHM/results/stage2"
 PY="/root/miniconda3/envs/diffuman4d/bin/python"
-SC="DLHM/src/tests/test_stage2_mvhpp.py"
+SC="GDHM/src/tests/test_stage2_mvhpp.py"
 
 STEPS_PT=${STEPS_PT:-2000}
 STEPS_FT=${STEPS_FT:-1000}

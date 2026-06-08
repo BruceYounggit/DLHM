@@ -1,12 +1,12 @@
 # direction.md
-# DLHM Residual Gaussian Direction
+# GDHM Residual Gaussian Direction
 # Persistent + Adaptive Feed-Forward 4D Gaussian Avatar
 
 ---
 
 # Core Problem
 
-Current DLHM uses a fully fixed UV-topology Gaussian representation.
+Current GDHM uses a fully fixed UV-topology Gaussian representation.
 
 The number and spatial distribution of Gaussians are entirely determined by the SMPL-X UV layout:
 
@@ -36,7 +36,7 @@ This causes several major limitations:
 4. Cross-identity rendering becomes over-smoothed
 5. Temporal deformation becomes pose-dependent
 
-The current DLHM representation behaves more like:
+The current GDHM representation behaves more like:
 
 - UV-aligned neural primitive field
 
@@ -56,7 +56,7 @@ The recommended direction is NOT:
 
 These approaches are unstable for dynamic avatars.
 
-Instead, DLHM should evolve into:
+Instead, GDHM should evolve into:
 
 # Persistent + Adaptive Gaussian Representation
 

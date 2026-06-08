@@ -8,5 +8,5 @@ REPO_ROOT="$(pwd)"
 export PYTHONPATH="${REPO_ROOT}/src:/mnt/d/yunfei/LHM:${PYTHONPATH}"
 
 conda run -n diffuman4d python -m src.giga.engine.train \
-    --config configs/d_lhm_debug.yaml \
+    --config configs/gdhm_debug.yaml \
     "$@"

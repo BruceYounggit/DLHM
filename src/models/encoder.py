@@ -39,7 +39,7 @@ class MBHTEncoder(nn.Module):
     encoder (reserved interface, not yet implemented).
 
     Args:
-        cfg: encoder sub-config (model.encoder section of d_lhm_debug.yaml)
+        cfg: encoder sub-config (model.encoder section of gdhm_debug.yaml)
         feature_dim: output token dimension D (default 1024)
         smplx_path: path to SMPL-X model files
         pretrained_path: path to LHM pretrained weights

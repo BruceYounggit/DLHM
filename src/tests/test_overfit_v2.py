@@ -11,7 +11,7 @@ Expected: PSNR > 20dB at step 1000 with proper body placement.
 
 Usage:
     cd /mnt/d/yunfei/LHM
-    conda run -n diffuman4d python DLHM/src/tests/test_overfit_v2.py
+    conda run -n diffuman4d python GDHM/src/tests/test_overfit_v2.py
 """
 
 import sys, os, time
@@ -22,12 +22,12 @@ import torch
 import torch.nn.functional as F
 import torchvision.utils as vutils
 from omegaconf import OmegaConf
-from src.models.d_lhm import DLHM, _compute_psnr
+from src.models.gdhm import GDHM, _compute_psnr
 from src.data.debug_dataset import DebugSingleSequenceDataset
 from torch.utils.data import DataLoader
 
 
-CFG_PATH   = os.path.join(os.path.dirname(__file__), '..', 'configs', 'd_lhm_debug.yaml')
+CFG_PATH   = os.path.join(os.path.dirname(__file__), '..', 'configs', 'gdhm_debug.yaml')
 DATA_ROOT  = '/mnt/d/yunfei/Diffuman4D/data/dna_rendering_processed/0012_09'
 DEVICE     = 'cuda' if torch.cuda.is_available() else 'cpu'
 N_STEPS    = 1000
@@ -84,7 +84,7 @@ def main():
     print(f"transl:        {sp['transl'][0, 0].tolist()}")
     print(f"body_pose max: {sp['body_pose'].abs().max().item():.4f}")
 
-    model = DLHM(cfg).to(DEVICE)
+    model = GDHM(cfg).to(DEVICE)
     optimizer = torch.optim.Adam(model.parameters(), lr=cfg.training.learning_rate)
 
     os.makedirs(VIS_DIR, exist_ok=True)

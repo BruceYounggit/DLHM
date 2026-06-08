@@ -16,7 +16,7 @@ Training strategy:
   Re-init colours at step 500 from new Gaussian positions.
   Phase 2 (500..3000): full joint optimisation.  rgb + 0.1×mask + 1e-3×reg.
 
-Results saved to: /mnt/d/yunfei/LHM/DLHM/results/v7/
+Results saved to: /mnt/d/yunfei/LHM/GDHM/results/v7/
 """
 
 import sys, os, time
@@ -28,19 +28,19 @@ import torch.nn as nn
 import torch.nn.functional as F
 import torchvision.utils as vutils
 from omegaconf import OmegaConf
-from src.models.d_lhm import DLHM, _apply_lbs_positions, _slice_smplx_t
+from src.models.gdhm import GDHM, _apply_lbs_positions, _slice_smplx_t
 from src.models.gaussian_decoder import GaussianParams
 from src.data.debug_dataset import DebugSingleSequenceDataset
 from src.utils.render_utils import render_gaussians, c2w_to_w2c
 
 
-CFG_PATH   = os.path.join(os.path.dirname(__file__), '..', 'configs', 'd_lhm_debug.yaml')
+CFG_PATH   = os.path.join(os.path.dirname(__file__), '..', 'configs', 'gdhm_debug.yaml')
 DATA_ROOT  = '/mnt/d/yunfei/Diffuman4D/data/dna_rendering_processed/0012_09'
 DEVICE     = 'cuda' if torch.cuda.is_available() else 'cpu'
 N_STEPS    = 3000
 PHASE1_END = 500
 VIS_EVERY  = 100
-VIS_DIR    = '/mnt/d/yunfei/LHM/DLHM/results/v7'
+VIS_DIR    = '/mnt/d/yunfei/LHM/GDHM/results/v7'
 UV_RES     = 256
 
 SH_C0      = 0.28209479177387814
@@ -233,7 +233,7 @@ def main():
     batch = collate_fn([ds[0]])
     batch = move_batch(batch, DEVICE)
 
-    model = DLHM(cfg).to(DEVICE)
+    model = GDHM(cfg).to(DEVICE)
     N_gs  = int(model.uv_valid_mask.sum().item())
     print(f"N_gs = {N_gs:,}  (UV_RES={UV_RES})")
 

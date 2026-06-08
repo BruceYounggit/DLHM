@@ -1,0 +1,564 @@
+# D-LHM 项目问题分析与改进路线
+
+## 当前状态总结
+
+经过 Canonical Stability、Deformation Analysis 以及 Render Artifact Analysis 的系统诊断，目前项目已经能够较为明确地定位性能瓶颈。
+
+当前模型在 MVHumanNet++ 上已经具备：
+
+* 稳定的 Canonical Space
+* 稳定的 Identity Representation
+* 良好的 Temporal Smoothness
+* 正常的 Gaussian Rendering
+
+但是 Novel View Generalization 仍然受限，Validation PSNR 长期停留在 17~19 dB 区间。
+
+因此后续工作重点应从“提高模型容量”转向“改善运动分解（Motion Decomposition）”。
+
+---
+
+# 一、已经验证有效的部分
+
+## 1. Canonical Space 稳定
+
+Canonical Stability Analysis 结果：
+
+* Mean displacement = 0.6 mm
+* Median displacement = 0.4 mm
+* P95 displacement = 1.5 mm
+* > 5 mm = 0%
+
+说明：
+
+同一身份在不同时间窗口下生成的 Canonical Gaussian 几乎保持不变。
+
+结论：
+
+Canonicalization 已成功学习。
+
+当前 Validation 性能问题并非来源于 Canonical Space 崩溃。
+
+---
+
+## 2. Temporal Module 稳定
+
+Deformation Analysis：
+
+* Temporal jerk = 1.78 mm
+* Spatial smoothness = 0.10 mm
+
+说明：
+
+当前 TemporalConv3D 并未产生明显抖动。
+
+不存在：
+
+* Temporal instability
+* Gaussian jitter
+* Motion explosion
+
+因此：
+
+当前性能瓶颈并非来自 Temporal Module。
+
+---
+
+## 3. Render Space 正常
+
+Artifact Analysis：
+
+* Floaters = 1.0%
+* Near-zero opacity = 4.1%
+* SH variance 正常
+
+说明：
+
+Gaussian 表示没有明显退化。
+
+不存在：
+
+* Opacity collapse
+* Floater explosion
+* SH coefficient divergence
+
+Render Space 基本健康。
+
+---
+
+# 二、核心问题定位
+
+## Motion Decomposition Failure
+
+理论上：
+
+Total Motion
+
+= Rigid Motion (LBS)
+
+* Non-rigid Residual
+
+其中：
+
+Rigid Motion 应承担绝大部分人体运动。
+
+Residual Deformation 仅负责：
+
+* 衣物褶皱
+* 软组织运动
+* 局部细节补偿
+
+---
+
+但当前统计结果：
+
+| Body Part | Mean Residual |
+| --------- | ------------- |
+| Head      | 6.6 mm        |
+| Torso     | 9.0 mm        |
+| Arms      | 8.5 mm        |
+| Legs      | 16.7 mm       |
+| Overall   | 10.1 mm       |
+
+说明：
+
+Residual 已不再是细节修正。
+
+而是在承担主体运动建模。
+
+---
+
+## 导致的后果
+
+训练阶段：
+
+Residual 可以记忆训练集中出现的 Pose-specific Offset。
+
+因此：
+
+Train PSNR 较高。
+
+---
+
+验证阶段：
+
+当出现新的姿态组合时：
+
+Residual 无法外推。
+
+因此：
+
+Validation PSNR 无法持续提升。
+
+最终形成：
+
+Train PSNR: 20~23 dB
+
+Val PSNR: 17~19 dB
+
+的长期泛化鸿沟。
+
+---
+
+# 三、根因分析
+
+## Canonical Gaussian 偏离 SMPL Surface
+
+诊断结果：
+
+Mean Distance To Surface ≈ 9.8 mm
+
+这意味着：
+
+大量 Gaussian 已经脱离了 SMPL Surface。
+
+---
+
+当前设计：
+
+UV
+
+↓
+
+Gaussian Decoder
+
+↓
+
+XYZ
+
+完全自由学习。
+
+---
+
+问题在于：
+
+LBS Skinning Weight 是定义在 SMPL Surface 上的。
+
+当 Gaussian 偏离 Surface 后：
+
+LBS 产生错误运动。
+
+Residual 被迫修正这些误差。
+
+形成：
+
+错误 LBS
+
+↓
+
+Residual 补偿
+
+↓
+
+过拟合
+
+↓
+
+泛化失败
+
+的恶性循环。
+
+---
+
+## Legs 区域最严重
+
+腿部残差：
+
+16.7 mm
+
+远高于其他区域。
+
+原因：
+
+* 运动幅度最大
+* 骨骼旋转最大
+* 遮挡最严重
+
+因此：
+
+Surface 偏离会在腿部被显著放大。
+
+说明当前 Skinning Alignment 存在明显问题。
+
+---
+
+# 四、为什么 Transformer 不是当前最优方向
+
+当前很多现象容易被误判为：
+
+“Temporal 建模能力不足”。
+
+但诊断结果表明：
+
+* Canonical Stable
+* Temporal Smooth
+* Render Stable
+
+因此：
+
+问题不在 Motion Modeling Capacity。
+
+而在 Motion Decomposition。
+
+---
+
+若直接引入：
+
+* Temporal Transformer
+* Cross-frame Attention
+* 4DGT Block
+
+模型更可能：
+
+进一步记忆 Residual Offset
+
+而不是改善泛化能力。
+
+因此：
+
+Transformer 不是当前最高优先级。
+
+---
+
+# 五、推荐改进路线
+
+## Priority 1（最高优先级）
+
+### Surface-Aligned Gaussian
+
+当前：
+
+XYZ = Decoder(UV)
+
+改为：
+
+XYZ = UV_Surface + Delta
+
+其中：
+
+Delta 仅允许小范围学习。
+
+推荐：
+
+±3 mm ~ ±5 mm
+
+---
+
+目标：
+
+使 Gaussian 天然位于 SMPL Surface 附近。
+
+让：
+
+LBS Motion 成为主要运动来源。
+
+Residual Motion 仅负责细节修正。
+
+---
+
+预期收益：
+
+* 显著降低 Residual Magnitude
+* 提高 Motion Generalization
+* 提升 Validation PSNR
+
+---
+
+## Priority 2
+
+### Residual Regularization
+
+增加：
+
+L_residual = ||Δμ||
+
+并逐步提高权重。
+
+---
+
+目标：
+
+Mean Residual
+
+10 mm
+
+↓
+
+2~4 mm
+
+---
+
+监控指标：
+
+* Mean Residual Magnitude
+* Per-Part Residual Magnitude
+
+而不仅仅是 PSNR。
+
+---
+
+## Priority 3
+
+### 降低 Residual Capacity
+
+当前：
+
+* Hidden Dim = 256
+* Layers = 7
+* Max Offset = 5 cm
+
+建议尝试：
+
+* Hidden Dim = 128
+* Layers = 4
+* Max Offset = 1 cm
+
+---
+
+目的：
+
+强迫系统更多依赖：
+
+* Canonical Geometry
+* LBS Motion
+
+而非 Residual Memorization。
+
+---
+
+## Priority 4
+
+### 改进 Skinning Weight
+
+重点检查：
+
+* Hip
+* Knee
+* Upper Leg
+* Lower Leg
+
+区域。
+
+分析：
+
+UV → Skinning Weight Mapping
+
+是否存在错误。
+
+---
+
+目标：
+
+减少腿部大幅 Residual。
+
+---
+
+## Priority 5
+
+### Transformer / 4DGT 模块
+
+仅在前四项完成后再尝试。
+
+此时：
+
+Rigid Motion 与 Residual Motion 已完成合理分工。
+
+Transformer 才能真正学习：
+
+* Long-term Motion Prior
+* Cross-frame Consistency
+
+而不是单纯增强记忆能力。
+
+---
+
+# 六、不推荐优先投入的方向
+
+当前阶段不建议优先投入：
+
+## 深度监督
+
+原因：
+
+Depth Coverage 仅 11%。
+
+信号太弱。
+
+---
+
+## 法向监督
+
+实验已证明：
+
+加入后 Validation 下降。
+
+说明并未解决主矛盾。
+
+---
+
+## LPIPS 调参
+
+可能改善视觉效果。
+
+但无法解决当前 Motion Decomposition 问题。
+
+---
+
+## 更大的 Transformer
+
+问题尚未定位到 Temporal Capacity。
+
+收益预期较低。
+
+---
+
+# 七、预期研究路线
+
+当前项目已经验证：
+
+✓ Stable Canonical Representation
+
+✓ Identity Consistency
+
+✓ Smooth Temporal Deformation
+
+✓ Healthy Gaussian Rendering
+
+---
+
+剩余核心问题：
+
+Motion Decomposition Failure
+
+即：
+
+Gaussian 不够贴近 Skinning Manifold
+
+↓
+
+LBS 驱动失效
+
+↓
+
+Residual 承担主体运动
+
+↓
+
+训练集记忆化
+
+↓
+
+验证集泛化受限
+
+---
+
+下一阶段核心目标：
+
+将 Mean Residual Magnitude
+
+从：
+
+10 mm
+
+降低到：
+
+2~4 mm
+
+---
+
+预计这将比：
+
+* 增大网络规模
+* 引入 Transformer
+* 调整 LPIPS
+
+带来更直接且稳定的性能提升。
+
+---
+
+# 最终结论
+
+项目当前并非“模型学不会”。
+
+相反：
+
+模型已经成功学会了稳定的人体 Canonical Representation。
+
+当前最大的瓶颈在于：
+
+Rigid Motion 与 Residual Motion 的职责划分失败。
+
+因此未来工作的重点应放在：
+
+Surface-Aligned Gaussian
+
+*
+
+Stronger LBS Constraint
+
+*
+
+Smaller Residual Deformation
+
+而非进一步增加模型复杂度。
+
+这是目前最具成功概率的优化方向。

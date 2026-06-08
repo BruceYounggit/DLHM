@@ -8,9 +8,9 @@ frames should produce near-identical canonical Gaussian positions (displacement
 < 1-2 mm for most Gaussians).
 
 Usage:
-  python DLHM/src/tests/diagnose_canonical_stability.py \
-    --ckpt DLHM/results/stage3/v8_v32_c3000/model_best.pt \
-    --seq 100981 --num_windows 6 --out DLHM/results/canonical_diag/
+  python GDHM/src/tests/diagnose_canonical_stability.py \
+    --ckpt GDHM/results/stage3/v8_v32_c3000/model_best.pt \
+    --seq 100981 --num_windows 6 --out GDHM/results/canonical_diag/
 """
 
 import argparse
@@ -29,7 +29,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from omegaconf import OmegaConf
 
-CFG_PATH = os.path.join(os.path.dirname(__file__), '..', 'configs', 'd_lhm_debug.yaml')
+CFG_PATH = os.path.join(os.path.dirname(__file__), '..', 'configs', 'gdhm_debug.yaml')
 
 
 def parse_args():
@@ -45,7 +45,7 @@ def parse_args():
     p.add_argument('--uv', type=int, default=256)
     p.add_argument('--feat', type=int, default=256)
     p.add_argument('--base_ch', type=int, default=64)
-    p.add_argument('--out', type=str, default='DLHM/results/canonical_diag/')
+    p.add_argument('--out', type=str, default='GDHM/results/canonical_diag/')
     p.add_argument('--device', type=str, default='cuda:0')
     return p.parse_args()
 
@@ -108,8 +108,8 @@ def load_model(args, cfg, device):
     cfg.debug.num_frames = args.num_frames
     cfg.debug.num_views = args.num_views
 
-    from src.models.d_lhm_v8 import DLHMv8
-    model = DLHMv8(cfg).to(device)
+    from src.models.gdhm_v8 import GDHMv8
+    model = GDHMv8(cfg).to(device)
 
     # Load checkpoint, stripping DDP/DP prefix
     ckpt = torch.load(args.ckpt, map_location=device, weights_only=True)

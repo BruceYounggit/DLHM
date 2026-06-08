@@ -16,10 +16,10 @@ Visualization (saved every --vis_every steps):
 IoU log: {out_dir}/iou_log.json — per-view IoU between SMPL-X projection & GT mask
 
 Usage (from LHM repo root):
-    python DLHM/src/tests/test_stage1_mvhpp.py \
+    python GDHM/src/tests/test_stage1_mvhpp.py \
         --seq 100831 --frame 0 --tag stage1_mvhpp_v1 \
         --steps 3000 --lr 5e-4 --uv 256 --feat 256 --base_ch 32 \
-        --vis_every 300 --out DLHM/results/stage1/mvhpp_v1
+        --vis_every 300 --out GDHM/results/stage1/mvhpp_v1
 """
 
 import argparse
@@ -38,7 +38,7 @@ import torch.nn.functional as F
 from omegaconf import OmegaConf
 
 DEVICE   = 'cuda' if torch.cuda.is_available() else 'cpu'
-CFG_PATH = os.path.join(os.path.dirname(__file__), '..', 'configs', 'd_lhm_debug.yaml')
+CFG_PATH = os.path.join(os.path.dirname(__file__), '..', 'configs', 'gdhm_debug.yaml')
 DATA_ROOT = '/mnt/d/Datasets/MVHumanNet++/mvhumannet++_10demo/main'
 
 # Experiment skill camera split (source cameras only)
@@ -217,7 +217,7 @@ def main():
     parser.add_argument('--vis_every', type=int,   default=300)
     parser.add_argument('--tag',       type=str,   default='',
                         help='Version tag for output files')
-    parser.add_argument('--out',       type=str,   default='DLHM/results/stage1/mvhpp_v1')
+    parser.add_argument('--out',       type=str,   default='GDHM/results/stage1/mvhpp_v1')
     parser.add_argument('--fg_weight', type=float, default=10.0,
                         help='Foreground loss weight')
     parser.add_argument('--smpl_scale', type=float, default=None,
@@ -253,8 +253,8 @@ def main():
     print(f"[Dataset] {len(ds)} items for seq {args.seq} with cameras {SOURCE_CAMERAS}")
 
     # ── Model ─────────────────────────────────────────────────────────────
-    from src.models.d_lhm import DLHM
-    model    = DLHM(cfg).to(DEVICE)
+    from src.models.gdhm import GDHM
+    model    = GDHM(cfg).to(DEVICE)
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f"Trainable params: {n_params:,}")
 

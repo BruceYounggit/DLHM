@@ -16,9 +16,9 @@ Priority 3: Render-space artifact analysis
   - SH coefficient variance
 
 Usage:
-  python DLHM/src/tests/diagnose_deformation.py \
-    --ckpt DLHM/results/stage3/v8_v32_c3000/model_best.pt \
-    --seq 100981 --num_windows 5 --out DLHM/results/deformation_diag/
+  python GDHM/src/tests/diagnose_deformation.py \
+    --ckpt GDHM/results/stage3/v8_v32_c3000/model_best.pt \
+    --seq 100981 --num_windows 5 --out GDHM/results/deformation_diag/
 """
 
 import argparse
@@ -36,7 +36,7 @@ import matplotlib.pyplot as plt
 from omegaconf import OmegaConf
 from scipy.spatial import cKDTree
 
-CFG_PATH = os.path.join(os.path.dirname(__file__), '..', 'configs', 'd_lhm_debug.yaml')
+CFG_PATH = os.path.join(os.path.dirname(__file__), '..', 'configs', 'gdhm_debug.yaml')
 
 # ---------------------------------------------------------------------------
 # Body-part classification using SMPL-X T-pose 3D coordinates
@@ -100,7 +100,7 @@ def parse_args():
     p.add_argument('--uv', type=int, default=256)
     p.add_argument('--feat', type=int, default=256)
     p.add_argument('--base_ch', type=int, default=64)
-    p.add_argument('--out', type=str, default='DLHM/results/deformation_diag/')
+    p.add_argument('--out', type=str, default='GDHM/results/deformation_diag/')
     p.add_argument('--device', type=str, default='cuda:0')
     return p.parse_args()
 
@@ -162,8 +162,8 @@ def load_model(args, cfg, device):
     cfg.debug.num_frames = args.num_frames
     cfg.debug.num_views = args.num_views
 
-    from src.models.d_lhm_v8 import DLHMv8
-    model = DLHMv8(cfg).to(device)
+    from src.models.gdhm_v8 import GDHMv8
+    model = GDHMv8(cfg).to(device)
 
     ckpt = torch.load(args.ckpt, map_location=device, weights_only=True)
     ckpt_clean = {}

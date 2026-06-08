@@ -1,17 +1,17 @@
 """
-D-LHM v7: Persistent + Adaptive Residual Gaussian Representation (Stage 3).
+GDHM v10: Memory-Optimized Non-Rigid Deformation.
 
-v7 extends v6 (depth + normal supervision) with an adaptive residual Gaussian
-refinement head.  The persistent UV-topology Gaussians from the decoder are
-augmented by a learned-query cross-attention module that predicts additional
-"residual" Gaussians placed wherever the model determines more detail is needed.
+Extends v9 (V9.1 Non-Rigid Regularization, V9.2 Body-Part-Weighted Canonical
+Offset, V9.3 Strengthened canonical_offset weight) with chunked LBS and
+chunked DynamicDeformNet to avoid OOM on 48 GB GPUs with ~185K Gaussians.
 
-Key differences from v6:
-  - ResidualGaussianHead: N_res learned queries cross-attend to UV features,
-    decode → UV coords → LUT lookup → residual GaussianParams + LBS weights.
-  - Merged Gaussians: persistent (+) residual, concatenated before deformation.
-  - Residual losses: confidence sparsity + semantic alignment regularizers.
-  - Full weight_map buffer: prebuilt (H, W, J) for bilinear LBS weight lookup.
+Memory optimizations (inherited from v9 debugging):
+  - Chunked _apply_lbs (CHUNK=8192): peak intermediate ~50 MB vs ~652 MB
+  - Chunked _apply_nonrigid (CHUNK=8192): peak intermediate ~50 MB vs ~914 MB
+  - UV feature extraction before per-frame loop, del F_uv_frames before render
+  - (B,1,D) expand padding instead of (B,N_gs,D) zero tensors
+
+Inherits all v8 mechanisms (P0 UV Dropout, P1 Temporal Gate, P2 Delta-Loss).
 """
 
 from __future__ import annotations
@@ -52,7 +52,6 @@ from ..utils.render_utils import (
 _LUT_CACHE_PATH = '/tmp/smplx_uv_lut_{res}.pt'
 
 
-# Re-use the same helpers as v6
 class _DummyLightningModule(nn.Module):
     def log(self, *args, **kwargs):
         pass
@@ -83,15 +82,22 @@ def _apply_lbs_positions(
     joint_transforms: torch.Tensor,
     device: torch.device,
 ) -> torch.Tensor:
-    """Apply LBS to canonical positions → posed positions."""
+    """Apply LBS to canonical positions -> posed positions (chunked over N)."""
     tpose_uvxyz = tpose_uvxyz.to(device).float()
     lbs_weights = lbs_weights.to(device).float()
     joint_transforms = joint_transforms.to(device).float()
     B, N, _ = tpose_uvxyz.shape
     J = joint_transforms.shape[1]
-    tpose_h = torch.cat([tpose_uvxyz, torch.ones(B, N, 1, device=device)], dim=-1)
-    T_skinned = (lbs_weights.view(B, N, J, 1, 1) * joint_transforms.view(B, 1, J, 4, 4)).sum(dim=2)
-    posed = (T_skinned @ tpose_h.unsqueeze(-1)).squeeze(-1)[..., :3]
+
+    CHUNK = 16384
+    posed = torch.empty(B, N, 3, device=device, dtype=tpose_uvxyz.dtype)
+    for start in range(0, N, CHUNK):
+        end = min(start + CHUNK, N)
+        w_chunk = lbs_weights[:, start:end, :]  # (B, chunk, J)
+        x_chunk = tpose_uvxyz[:, start:end, :]  # (B, chunk, 3)
+        x_h = torch.cat([x_chunk, torch.ones(B, end - start, 1, device=device)], dim=-1)
+        T = (w_chunk.view(B, end - start, J, 1, 1) * joint_transforms.view(B, 1, J, 4, 4)).sum(dim=2)
+        posed[:, start:end, :] = (T @ x_h.unsqueeze(-1)).squeeze(-1)[..., :3]
     return posed
 
 
@@ -120,13 +126,11 @@ def _merge_gaussians(
         sh_coeffs= torch.cat([persistent.sh_coeffs, residual.sh_coeffs.to(device)], dim=1),
     )
 
-    # UV positions
     if persistent.uv_positions is not None and residual.uv_positions is not None:
         merged.uv_positions = torch.cat(
             [persistent.uv_positions, residual.uv_positions.to(device)], dim=1,
         )
 
-    # Rigidity: residuals default to 0 (fully flexible)
     if persistent.rigidity_score is not None:
         if residual_rigidity is not None:
             res_rig = residual_rigidity.to(device)
@@ -134,7 +138,6 @@ def _merge_gaussians(
             res_rig = torch.zeros(B, N_res, 1, device=device)
         merged.rigidity_score = torch.cat([persistent.rigidity_score, res_rig], dim=1)
 
-    # Semantic logits
     if persistent.semantic_logits is not None and residual.semantic_logits is not None:
         merged.semantic_logits = torch.cat(
             [persistent.semantic_logits, residual.semantic_logits.to(device)], dim=1,
@@ -143,12 +146,56 @@ def _merge_gaussians(
     return merged
 
 
-class DLHMv7(_pl_base):
-    """
-    D-LHM v7: Persistent + Adaptive Residual Gaussian Representation.
+def _sanitize_gaussians(g: GaussianParams, label: str = "") -> GaussianParams:
+    """Replace NaN/Inf values in Gaussian parameters with safe defaults.
 
-    Args:
-        cfg: full OmegaConf config from d_lhm_debug.yaml
+    NaN Gaussians would be culled at render time, but their presence in
+    the computation graph causes NaN gradients during backward. Sanitizing
+    them before rendering keeps the backward pass clean while maintaining
+    the same number of Gaussians (avoids renderer crash from 0 Gaussians).
+    """
+    n_nan = torch.isnan(g.means).sum().item() + torch.isnan(g.rotations).sum().item()
+    n_inf = torch.isinf(g.means).sum().item() + torch.isinf(g.rotations).sum().item()
+    if n_nan > 0 or n_inf > 0:
+        import sys
+        print(f"[_sanitize_gaussians] {label}: fixing nan={n_nan} inf={n_inf} "
+              f"in means/rotations", file=sys.stderr, flush=True)
+        g = GaussianParams(
+            means=torch.nan_to_num(g.means, nan=0.0, posinf=0.0, neginf=0.0),
+            scales=torch.nan_to_num(g.scales, nan=-4.0, posinf=10.0, neginf=-10.0).clamp(min=-10.0, max=10.0),
+            rotations=torch.nan_to_num(g.rotations, nan=0.0, posinf=0.0, neginf=0.0),
+            opacities=torch.nan_to_num(g.opacities, nan=0.0, posinf=0.0, neginf=0.0),
+            sh_coeffs=torch.nan_to_num(g.sh_coeffs, nan=0.0, posinf=0.0, neginf=0.0),
+            uv_positions=torch.nan_to_num(g.uv_positions, nan=0.5) if g.uv_positions is not None else None,
+            rigidity_score=torch.nan_to_num(g.rigidity_score, nan=0.5) if g.rigidity_score is not None else None,
+            semantic_logits=torch.nan_to_num(g.semantic_logits, nan=0.0) if g.semantic_logits is not None else None,
+        )
+        r_norm = g.rotations.norm(dim=-1, keepdim=True)
+        zero_mask = r_norm < 1e-8
+        if zero_mask.any():
+            identity = torch.tensor([1.0, 0.0, 0.0, 0.0], device=g.rotations.device, dtype=g.rotations.dtype)
+            g.rotations = torch.where(zero_mask.expand_as(g.rotations),
+                                      identity.view(1, 1, 4).expand_as(g.rotations),
+                                      g.rotations)
+            g.rotations = g.rotations / g.rotations.norm(dim=-1, keepdim=True).clamp(min=1e-10)
+    return g
+
+
+class GDHMv10(_pl_base):
+    """
+    GDHM v10: Memory-Optimized Non-Rigid Deformation.
+
+    V9.1: Non-Rigid Residual Regularization - penalises large |delta_mu|
+    V9.2: Body-Part-Weighted Canonical Offset - stronger constraint on legs/torso
+    V9.3: Strengthened canonical_offset weight: 0.001 -> 0.05
+
+    Memory optimizations:
+      - Chunked LBS (CHUNK=8192): avoids (B, N_gs, J, 4, 4) intermediate
+      - Chunked DynamicDeformNet (CHUNK=8192): avoids (B, N_gs, 722) MLP input
+      - UV feature extraction before per-frame loop
+      - del F_uv_frames + torch.cuda.empty_cache() before rendering
+
+    Inherits all v8 mechanisms.
     """
 
     def __init__(self, cfg: DictConfig):
@@ -178,6 +225,19 @@ class DLHMv7(_pl_base):
         else:
             self.num_residual = 0
 
+        # ---- v8: UV Gaussian Dropout (P0) ----
+        v8_cfg = getattr(m, 'v8', None)
+        self.uv_dropout_rate = float(getattr(v8_cfg, 'uv_dropout_rate', 0.25))
+        self.temporal_gate_on = bool(getattr(v8_cfg, 'temporal_gate_on', True))
+        self.delta_loss_weight = float(getattr(v8_cfg, 'delta_loss_weight', 0.05))
+
+        # ---- v9: Non-rigid regularization + body-part-aware losses ----
+        v9_cfg = getattr(m, 'v9', None)
+        self.nr_reg_weight = float(getattr(v9_cfg, 'nr_reg_weight', 0.01)
+                                    if v9_cfg is not None else 0.01)
+        self.body_part_canonical_weight = bool(getattr(
+            v9_cfg, 'body_part_canonical_weight', True) if v9_cfg is not None else True)
+
         # ---- SMPL-X + UV utilities ----
         self.smplx_utils = SMPLXUtils(
             smplx_path=cfg.paths.smplx_path,
@@ -205,11 +265,23 @@ class DLHMv7(_pl_base):
         if self.residual_on:
             weight_map = self.smplx_utils.build_full_weight_map()  # (H, W, 55) CPU
             self.register_buffer('full_weight_map', weight_map)
-            # Also store the actual joint count
             self.num_joints = weight_map.shape[-1]
         else:
             self.register_buffer('full_weight_map', torch.zeros(1, 1, 1))
             self.num_joints = 55
+
+        # ---- v9: Body-part weight map for canonical offset loss ----
+        body_part_map = torch.ones(self.uv_resolution, self.uv_resolution, dtype=torch.float32)
+        if self.stage != 0:
+            x = uv_xyz[..., 0]
+            y = uv_xyz[..., 1]
+            leg_mask = (y < -0.30) & uv_valid
+            body_part_map[leg_mask] = 3.0
+            torso_mask = (y >= -0.30) & (y <= 0.10) & (x.abs() < 0.25) & uv_valid
+            body_part_map[torso_mask] = 2.0
+            arm_mask = (x.abs() > 0.20) & (y > -0.50) & uv_valid
+            body_part_map[arm_mask] = 1.5
+        self.register_buffer('body_part_weight_map', body_part_map)
 
         # ---- Gaussian decoder ----
         self.gaussian_decoder = MultiHeadUNet(
@@ -236,7 +308,7 @@ class DLHMv7(_pl_base):
         smplx_raw_dim = 76
         self.smplx_code_proj = nn.Linear(smplx_raw_dim, 256)
 
-        # ---- Deformation ----
+        # ---- Deformation (shared module, already uses chunked LBS+nonrigid) ----
         self.deformation = DeformationModule(
             cfg=m.deformation,
             feature_dim=self.feature_dim,
@@ -310,8 +382,6 @@ class DLHMv7(_pl_base):
                 num_heads=self.res_num_heads,
                 spatial_downsample=self.res_spatial_ds,
             )
-            # Initialise anchors from the valid UV region so residuals start
-            # attached to the body surface (zero offset → at anchor).
             self.residual_head.init_anchors_from_mask(self.uv_valid_mask)
 
     # ------------------------------------------------------------------
@@ -327,6 +397,13 @@ class DLHMv7(_pl_base):
 
         B, N_view, T, _, H, W = images.shape
         device = images.device
+
+        _profile = getattr(self, '_profile_timing', False)
+        _t = {}
+        if _profile:
+            _t0 = torch.cuda.Event(enable_timing=True)
+            _t1 = torch.cuda.Event(enable_timing=True)
+            _t0.record()
 
         c2w_opencv = c2w_mats.clone()
         c2w_opencv[..., :3, 1:3] *= -1
@@ -392,61 +469,120 @@ class DLHMv7(_pl_base):
                 identity_code=identity_code,
             )
 
-            # ---- v7: Residual Gaussian refinement ----
+            # ---- v8 P0: UV Gaussian Dropout ----
+            if self.training and self.uv_dropout_rate > 0:
+                N_p = persistent_gaussians.opacities.shape[1]
+                keep = (torch.rand(B, N_p, 1, device=device)
+                        > self.uv_dropout_rate).float()
+                persistent_gaussians.opacities = (
+                    persistent_gaussians.opacities * keep
+                )
+
+            # ---- v8 P0/P1: Residual Gaussian refinement ----
             residual_confidences = None
             residual_lbs_weights = None
             if self.residual_on:
-                wm = self.full_weight_map  # (H, W, J)
+                temporal_gate = None
+                if self.temporal_gate_on and T > 1 and self.training:
+                    F_ref = F_uv_frames[0]
+                    t_diff = (F_uv - F_ref).abs().mean(dim=1, keepdim=True)
+                    t_gate = (t_diff / (t_diff.std() + 1e-6)).sigmoid()
+                    if self.res_spatial_ds > 1:
+                        t_gate = F.avg_pool2d(
+                            t_gate, self.res_spatial_ds,
+                            stride=self.res_spatial_ds,
+                        )
+                    temporal_gate = t_gate
+
+                wm = self.full_weight_map
                 res_gaussians, conf, res_lbs = self.residual_head(
-                    uv_features=F_uv,         # (B, D, H, W)
+                    uv_features=F_uv,
                     uv_xyz_lut=self.uv_xyz_lut,
                     uv_normal_lut=self.uv_normal_lut,
                     weight_map=wm,
                 )
-                residual_confidences = conf  # (B, N_res, 1)
-                residual_lbs_weights = res_lbs  # (B, N_res, J) or None
+                residual_lbs_weights = res_lbs
 
-                # Merge persistent + residual
+                if temporal_gate is not None and conf is not None:
+                    uv_pos = res_gaussians.uv_positions
+                    grid_t = uv_pos * 2.0 - 1.0
+                    grid_t = grid_t.view(B, self.num_residual, 1, 2)
+                    gate_sampled = F.grid_sample(
+                        temporal_gate, grid_t,
+                        mode='bilinear', padding_mode='border',
+                        align_corners=True,
+                    )
+                    gate_sampled = gate_sampled.squeeze(-1).permute(0, 2, 1)
+                    residual_confidences = conf * gate_sampled
+                else:
+                    residual_confidences = conf
+
                 canonical_gaussians = _merge_gaussians(
                     persistent_gaussians, res_gaussians,
-                    residual_rigidity=None,  # residuals default to flexible (0)
+                    residual_rigidity=None,
                 )
             else:
                 canonical_gaussians = persistent_gaussians
 
-        # ---- Render per frame × view (RGB + depth + normal) ----
+        # ---- Extract per-Gaussian UV features (avoids zero-tensor padding in deformation) ----
+        if self.stage != 0 and hasattr(canonical_gaussians, 'uv_positions') and canonical_gaussians.uv_positions is not None:
+            uv_pos = canonical_gaussians.uv_positions
+            grid = uv_pos * 2.0 - 1.0
+            grid = grid.view(B, -1, 1, 2)
+            uv_feat = F.grid_sample(
+                F_uv, grid, mode='bilinear', padding_mode='border', align_corners=True,
+            )
+            uv_feat = uv_feat.squeeze(-1).permute(0, 2, 1)
+        else:
+            uv_feat = None
+
+        # Free encoder frame features before rendering (saves ~2 GB peak memory)
+        if self.stage != 0 and not batch.get('_export_uv_frames', False):
+            del F_uv_frames
+
+        if _profile:
+            _t1.record()
+
+        # ---- Render per frame x view (RGB + depth + normal) ----
         rendered_frames = []
         rendered_masks  = []
         depth_frames    = []
         normal_frames   = []
         posed_means_list = []
+        nonrigid_deltas  = []
 
         for t in range(T):
             smplx_t = _slice_smplx_t(smplx_params, t)
             smplx_tm1 = _slice_smplx_t(smplx_params, max(t - 1, 0)) if t > 0 else None
             smplx_tm2 = _slice_smplx_t(smplx_params, max(t - 2, 0)) if t > 1 else None
 
-            # Persistent LBS weights — only for persistent Gaussian count
             lbs_persistent, joint_transforms = self.smplx_utils.compute_lbs(
                 smplx_t, self.uv_valid_mask, device
             )
 
-            # Merge LBS weights if residuals active
             if self.residual_on and residual_lbs_weights is not None:
-                res_lbs = residual_lbs_weights.to(device)  # (B, N_res, J)
-                lbs_merged = torch.cat([lbs_persistent, res_lbs], dim=1)  # (B, N_gs_total, J)
+                res_lbs = residual_lbs_weights.to(device)
+                lbs_merged = torch.cat([lbs_persistent, res_lbs], dim=1)
             else:
                 lbs_merged = lbs_persistent
 
-            posed = self.deformation(
+            posed, nr_residuals = self.deformation(
                 canonical_gaussians, smplx_t,
                 lbs_merged, joint_transforms,
                 smplx_params_t_minus1=smplx_tm1,
                 smplx_params_t_minus2=smplx_tm2,
+                uv_features=uv_feat,
+                return_residuals=True,
             )
             posed_means_list.append(posed.means)
+            if nr_residuals is not None:
+                nonrigid_deltas.append(nr_residuals['delta_mu'])
 
-            # Multi-view batch render
+            # Free LBS intermediates before rendering
+            del lbs_merged, joint_transforms
+
+            posed = _sanitize_gaussians(posed, label=f"frame_{t}")
+
             bg = None if self.stage == 0 else torch.ones(3, device=device, dtype=torch.float32)
             rgb_mv, alpha_mv, depth_mv = render_gaussians_multi_view(
                 gaussians=posed,
@@ -468,10 +604,14 @@ class DLHMv7(_pl_base):
             depth_frames.append(depth_mv.unsqueeze(0))
             normal_frames.append(normal_mv.unsqueeze(0))
 
-        rendered       = torch.stack(rendered_frames, dim=2)  # (1, V, T, 3, H, W)
-        rendered_m     = torch.stack(rendered_masks,  dim=2)  # (1, V, T, 1, H, W)
-        rendered_depth = torch.stack(depth_frames,    dim=2)  # (1, V, T, 1, H, W)
-        rendered_norm  = torch.stack(normal_frames,   dim=2)  # (1, V, T, 3, H, W)
+        if _profile:
+            _t2 = torch.cuda.Event(enable_timing=True)
+            _t2.record()
+
+        rendered       = torch.stack(rendered_frames, dim=2)
+        rendered_m     = torch.stack(rendered_masks,  dim=2)
+        rendered_depth = torch.stack(depth_frames,    dim=2)
+        rendered_norm  = torch.stack(normal_frames,   dim=2)
 
         if B > 1:
             rendered       = rendered.expand(B, -1, -1, -1, -1, -1)
@@ -500,6 +640,22 @@ class DLHMv7(_pl_base):
             out['residual_confidences'] = residual_confidences
         if batch.get('_export_uv_frames', False):
             out['F_uv_frames'] = torch.stack(F_uv_frames, dim=1)
+        if nonrigid_deltas:
+            out['nonrigid_delta_mu'] = torch.stack(nonrigid_deltas, dim=1)
+
+        if _profile:
+            _t3 = torch.cuda.Event(enable_timing=True)
+            _t3.record()
+            torch.cuda.synchronize()
+            t_enc_dec   = _t0.elapsed_time(_t1)   # encoder + temporal + decoder
+            t_deform_rend = _t1.elapsed_time(_t2)  # deformation + rendering per frame
+            t_post      = _t2.elapsed_time(_t3)    # stacking etc
+            t_total     = _t0.elapsed_time(_t3)
+            print(f"[PROFILE] enc+dec={t_enc_dec:.0f}ms deform+render={t_deform_rend:.0f}ms "
+                  f"post={t_post:.0f}ms total_fwd={t_total:.0f}ms per_frame={t_deform_rend/T:.0f}ms "
+                  f"per_view={t_deform_rend/(T*N_view):.0f}ms",
+                  flush=True)
+
         return out
 
     # ------------------------------------------------------------------
@@ -593,23 +749,71 @@ class DLHMv7(_pl_base):
             else:
                 losses['normal'] = pred_norm.sum() * 0.0
 
+        # ---- v8 P2: Pose-Conditioned Delta-Loss ----
+        gt_depths = batch.get('depths')
+        if (gt_depths is not None and 'rendered_depth' in out
+                and self.delta_loss_weight > 0):
+            pred_depth = out['rendered_depth']
+            T_d = pred_depth.shape[2]
+            if T_d > 1:
+                pred_d = pred_depth[:, :, 1:] - pred_depth[:, :, :-1]
+                gt_d   = gt_depths[:, :, 1:] - gt_depths[:, :, :-1]
+                dfg = (fg_mask[:, :, 1:] & fg_mask[:, :, :-1]
+                       & (gt_depths[:, :, 1:] > 0) & (gt_depths[:, :, :-1] > 0))
+                if dfg.any():
+                    losses['depth_delta'] = (
+                        F.l1_loss(pred_d[dfg], gt_d[dfg])
+                        * self.delta_loss_weight
+                    )
+
+        gt_normals = batch.get('normals')
+        if (gt_normals is not None and 'rendered_normal' in out
+                and self.delta_loss_weight > 0):
+            pred_norm = out['rendered_normal']
+            T_n = pred_norm.shape[2]
+            if T_n > 1:
+                pred_n = pred_norm[:, :, 1:] - pred_norm[:, :, :-1]
+                gt_n   = gt_normals[:, :, 1:] - gt_normals[:, :, :-1]
+                nfg = (fg_mask[:, :, 1:] & fg_mask[:, :, :-1]
+                       & (gt_normals[:, :, 1:].abs().sum(dim=3, keepdim=True) > 0.01)
+                       & (gt_normals[:, :, :-1].abs().sum(dim=3, keepdim=True) > 0.01))
+                if nfg.any():
+                    losses['normal_delta'] = (
+                        F.l1_loss(pred_n[nfg], gt_n[nfg])
+                        * self.delta_loss_weight
+                    )
+
         # ---- Topology / canonical offset ----
         losses['topology'] = self.topology_loss(
             out['canonical_gaussians'], self.uv_valid_mask, self.uv_resolution
         )
         canon = out['canonical_gaussians']
 
-        # Persistent-only offset: only the first N_gs_p part of the merged set
         N_persistent = int(self.uv_valid_mask.sum().item())
         mesh_pos = self.uv_xyz_lut[self.uv_valid_mask].unsqueeze(0)
-        persistent_means = canon.means[:, :N_persistent, :]  # (B, N_persistent, 3)
+        persistent_means = canon.means[:, :N_persistent, :]
         offset_sq = ((persistent_means - mesh_pos.to(persistent_means.device)) ** 2).mean(dim=-1)
 
-        if canon.rigidity_score is not None and self.stage != 0:
-            rig = canon.rigidity_score[:, :N_persistent].squeeze(-1)
-            losses['canonical_offset'] = (rig * offset_sq).mean() + 0.01 * rig.mean()
+        if self.body_part_canonical_weight and hasattr(self, 'body_part_weight_map'):
+            bp_weights = self.body_part_weight_map[self.uv_valid_mask].to(offset_sq.device)
+            bp_weights = bp_weights.unsqueeze(0)
+            if canon.rigidity_score is not None and self.stage != 0:
+                rig = canon.rigidity_score[:, :N_persistent].squeeze(-1)
+                weighted_offset = (bp_weights * rig * offset_sq).mean() + 0.01 * rig.mean()
+            else:
+                weighted_offset = (bp_weights * offset_sq).mean()
+            losses['canonical_offset'] = weighted_offset
         else:
-            losses['canonical_offset'] = offset_sq.mean()
+            if canon.rigidity_score is not None and self.stage != 0:
+                rig = canon.rigidity_score[:, :N_persistent].squeeze(-1)
+                losses['canonical_offset'] = (rig * offset_sq).mean() + 0.01 * rig.mean()
+            else:
+                losses['canonical_offset'] = offset_sq.mean()
+
+        # ---- v9: Non-rigid residual regularization ----
+        if out.get('nonrigid_delta_mu') is not None and self.deform_on:
+            nr_delta = out['nonrigid_delta_mu']
+            losses['nonrigid_reg'] = nr_delta.norm(dim=-1).square().mean()
 
         # ---- Temporal losses ----
         if out.get('delta_mu') is not None and self.deform_on:
@@ -617,7 +821,7 @@ class DLHMv7(_pl_base):
             for k, v in temporal_losses.items():
                 losses[k] = v
 
-        # ---- Semantic losses (persistent Gaussians only) ----
+        # ---- Semantic losses ----
         if (self.semantic_loss is not None
                 and canon.semantic_logits is not None
                 and canon.rigidity_score is not None):
@@ -632,7 +836,7 @@ class DLHMv7(_pl_base):
 
         # ---- v7: Residual confidence sparsity ----
         if self.residual_on and 'residual_confidences' in out:
-            conf = out['residual_confidences']  # (B, N_res, 1)
+            conf = out['residual_confidences']
             losses['residual_sparsity'] = self.confidence_sparsity_weight * conf.mean()
 
         return losses

@@ -4,13 +4,13 @@ Smoke test for Stage 1: UV back-projection encoder.
 Verifies:
   1. UVBackProjEncoder instantiates without errors
   2. Forward pass produces F_uv of correct shape (B, D, H_uv, W_uv)
-  3. DLHM model instantiates with stage=1 (encoder wired in)
+  3. GDHM model instantiates with stage=1 (encoder wired in)
   4. Full forward pass (encoder → UNet decoder → LBS → render) completes
   5. Backward pass succeeds, gradients flow through the encoder
 
 Usage:
     cd /mnt/d/yunfei/LHM
-    conda run -n diffuman4d python DLHM/src/tests/test_encoder_smoke.py
+    conda run -n diffuman4d python GDHM/src/tests/test_encoder_smoke.py
 """
 
 import sys, os
@@ -22,7 +22,7 @@ import torch.nn.functional as F
 from omegaconf import OmegaConf
 
 DEVICE  = 'cuda' if torch.cuda.is_available() else 'cpu'
-CFG_PATH = os.path.join(os.path.dirname(__file__), '..', 'configs', 'd_lhm_debug.yaml')
+CFG_PATH = os.path.join(os.path.dirname(__file__), '..', 'configs', 'gdhm_debug.yaml')
 DATA_ROOT = '/mnt/d/yunfei/Diffuman4D/data/dna_rendering_processed/0012_09'
 
 
@@ -61,12 +61,12 @@ def test_encoder_standalone():
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Test 2: Full DLHM model with stage=1
+# Test 2: Full GDHM model with stage=1
 # ──────────────────────────────────────────────────────────────────────────────
-def test_dlhm_stage1_full():
-    from src.models.d_lhm import DLHM
+def test_gdhm_stage1_full():
+    from src.models.gdhm import GDHM
     from src.data.debug_dataset import DebugSingleSequenceDataset
-    print("[Test 2] DLHM stage=1 full forward + backward …")
+    print("[Test 2] GDHM stage=1 full forward + backward …")
 
     cfg = OmegaConf.load(CFG_PATH)
     cfg.debug.image_size     = 256
@@ -111,7 +111,7 @@ def test_dlhm_stage1_full():
 
     batch = move(batch, DEVICE)
 
-    model = DLHM(cfg).to(DEVICE)
+    model = GDHM(cfg).to(DEVICE)
     print(f"  Model parameters: {sum(p.numel() for p in model.parameters()):,}")
 
     out = model(batch)
@@ -131,5 +131,5 @@ def test_dlhm_stage1_full():
 
 if __name__ == '__main__':
     test_encoder_standalone()
-    test_dlhm_stage1_full()
+    test_gdhm_stage1_full()
     print("All smoke tests PASSED.")

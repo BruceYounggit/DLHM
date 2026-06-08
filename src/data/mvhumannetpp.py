@@ -1,5 +1,5 @@
 """
-MVHumanNetppDataset: loads MVHumanNet++ 10-demo data for D-LHM training.
+MVHumanNetppDataset: loads MVHumanNet++ 10-demo data for GDHM training.
 
 Data source: /mnt/d/Datasets/MVHumanNet++/mvhumannet++_10demo/main/
 
@@ -27,6 +27,8 @@ from __future__ import annotations
 import os
 from typing import Dict, List, Optional, Tuple
 
+import os
+import random
 import numpy as np
 import torch
 from PIL import Image
@@ -80,7 +82,7 @@ def _discover_sequences(data_root: str) -> List[str]:
 
 
 class MVHumanNetppDataset(Dataset):
-    """Multi-sequence MVHumanNet++ dataset for D-LHM training.
+    """Multi-sequence MVHumanNet++ dataset for GDHM training.
 
     Each item returns num_views randomly selected cameras × num_frames
     consecutive frames from a randomly chosen sequence and frame start.
@@ -223,11 +225,10 @@ class MVHumanNetppDataset(Dataset):
         images_list, masks_list, depths_list, normals_list = [], [], [], []
         Ks_list, c2w_list = [], []
 
-        # Paths to depth/normal data (sibling dirs of main/ in 10-demo layout).
-        # For full dataset these dirs don't exist → individual file loads fall back to zeros.
-        _depth_candidate = os.path.normpath(os.path.join(seq_dir, '..', '..', 'depth', sid))
+        # Paths to depth/normal data from data_lg/
+        _depth_candidate = os.path.join('/mnt/d/Datasets/MVHumanNet++/data_lg/mvhuman_depth', sid)
         depth_root = _depth_candidate if os.path.isdir(_depth_candidate) else '/nonexistent'
-        _normal_candidate = os.path.normpath(os.path.join(seq_dir, '..', '..', 'normal', sid))
+        _normal_candidate = os.path.join('/mnt/d/Datasets/MVHumanNet++/data_lg/mvhuman_normal', sid)
         normal_root = _normal_candidate if os.path.isdir(_normal_candidate) else '/nonexistent'
 
         for cam_id in sel_cams:
@@ -325,8 +326,8 @@ class MVHumanNetppDataset(Dataset):
         images_list, masks_list, depths_list, normals_list = [], [], [], []
         Ks_list, c2w_list = [], []
 
-        depth_root = os.path.normpath(os.path.join(seq_dir, '..', '..', 'depth', sid))
-        normal_root = os.path.normpath(os.path.join(seq_dir, '..', '..', 'normal', sid))
+        depth_root = os.path.join('/mnt/d/Datasets/MVHumanNet++/data_lg/mvhuman_depth', sid)
+        normal_root = os.path.join('/mnt/d/Datasets/MVHumanNet++/data_lg/mvhuman_normal', sid)
 
         for cam_id in camera_ids:
             cp = cam_params[cam_id]
@@ -459,4 +460,54 @@ class MVHumanNetppDataset(Dataset):
             'jaw_pose':         torch.stack(jaw_pose_list),        # (T, 3)
             'left_hand_pose':   torch.stack(lhand_list),           # (T, 45)
             'right_hand_pose':  torch.stack(rhand_list),           # (T, 45)
+        }
+
+
+class RandomWindowDataset(Dataset):
+    """Infinite dataset that yields random temporal windows from a sequence pool.
+
+    Designed for DataLoader with num_workers > 0 to parallelize I/O-heavy
+    get_specific_window calls. Each __getitem__ randomly picks a sequence,
+    start index, and camera subset, then loads the full window.
+
+    Args:
+        ds:        MVHumanNetppDataset instance (for get_specific_window)
+        seq_pool:  list of sequence IDs to sample from
+        seq_meta:  dict sid → {'max_start': int} (maximum valid start_idx)
+        T:         number of consecutive frames per window
+        V:         number of camera views per window
+        length:    virtual dataset length (controls "epoch" size; use a large
+                   value so DataLoader never runs out)
+    """
+
+    def __init__(
+        self,
+        ds: MVHumanNetppDataset,
+        seq_pool: List[str],
+        seq_meta: Dict[str, dict],
+        T: int = 8,
+        V: int = 4,
+        length: int = 1000000,
+    ):
+        self.ds = ds
+        self.seq_pool = seq_pool
+        self.seq_meta = seq_meta
+        self.T = T
+        self.V = V
+        self._length = length
+
+    def __len__(self) -> int:
+        return self._length
+
+    def __getitem__(self, idx: int) -> Dict:
+        sid = random.choice(self.seq_pool)
+        meta = self.seq_meta[sid]
+        start_idx = random.randint(0, meta['max_start'])
+        cam_idx = random.sample(range(16), self.V)
+        cam_ids = [f'cam_{i:02d}' for i in cam_idx]
+        window = self.ds.get_specific_window(sid, start_idx, self.T, cam_ids)
+        return {
+            'sid': sid,
+            'start_idx': start_idx,
+            'window': window,
         }

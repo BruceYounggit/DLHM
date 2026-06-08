@@ -8,7 +8,7 @@ This script corrects the camera-space Z component of `trans` by scaling
 it by fl_actual / fl_assumed, then re-converts to world space.
 
 Usage (from LHM root):
-    python DLHM/src/scripts/correct_smplx_depth.py \
+    python GDHM/src/scripts/correct_smplx_depth.py \
         --data_root /mnt/d/yunfei/Diffuman4D/data/dna_rendering_processed/0012_09 \
         --camera_id 00
 """

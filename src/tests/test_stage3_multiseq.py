@@ -1,5 +1,5 @@
 """
-Stage 3: Identity-Adaptive Dynamic DLHM — multi-identity training on MVHumanNet++.
+Stage 3: Identity-Adaptive Dynamic GDHM — multi-identity training on MVHumanNet++.
 
 Three-phase pipeline:
   1. Pretrain: Joint training on 7 sequences with identity embeddings
@@ -13,18 +13,18 @@ Key additions over Stage 2:
 
 Usage:
   # Smoke test
-  python DLHM/src/tests/test_stage3_multiseq.py --phase pretrain --seqs 100831 100832 --steps 50
+  python GDHM/src/tests/test_stage3_multiseq.py --phase pretrain --seqs 100831 100832 --steps 50
 
   # Full pretrain
-  python DLHM/src/tests/test_stage3_multiseq.py --phase pretrain --steps 3000
+  python GDHM/src/tests/test_stage3_multiseq.py --phase pretrain --steps 3000
 
   # Finetune
-  python DLHM/src/tests/test_stage3_multiseq.py --phase finetune --seq 100831 \
-      --load_ckpt DLHM/results/stage3/pretrain/model_best.pt --steps 2000
+  python GDHM/src/tests/test_stage3_multiseq.py --phase finetune --seq 100831 \
+      --load_ckpt GDHM/results/stage3/pretrain/model_best.pt --steps 2000
 
   # Eval
-  python DLHM/src/tests/test_stage3_multiseq.py --phase eval \
-      --load_ckpt DLHM/results/stage3/finetune/model_best.pt
+  python GDHM/src/tests/test_stage3_multiseq.py --phase eval \
+      --load_ckpt GDHM/results/stage3/finetune/model_best.pt
 """
 
 import argparse
@@ -42,7 +42,7 @@ import torch
 import torch.nn.functional as F
 from omegaconf import OmegaConf
 
-CFG_PATH = os.path.join(os.path.dirname(__file__), '..', 'configs', 'd_lhm_debug.yaml')
+CFG_PATH = os.path.join(os.path.dirname(__file__), '..', 'configs', 'gdhm_debug.yaml')
 DATA_ROOT = '/mnt/d/Datasets/MVHumanNet++/mvhumannet++_10demo/main'
 
 _SEQ_ID_TO_INDEX = {
@@ -224,7 +224,7 @@ def main():
     parser.add_argument('--temporal_type', type=str,   default='temporal_conv3d')
     parser.add_argument('--vis_frame',     type=str,   default='middle')
     parser.add_argument('--vis_every',     type=int,   default=500)
-    parser.add_argument('--out',           type=str,   default='DLHM/results/stage3/v1')
+    parser.add_argument('--out',           type=str,   default='GDHM/results/stage3/v1')
     parser.add_argument('--fg_weight',     type=float, default=10.0)
     parser.add_argument('--ssim_weight',   type=float, default=0.1)
     parser.add_argument('--seed',          type=int,   default=42)
@@ -369,8 +369,8 @@ def main():
               f"{mb:.0f} MB images")
 
     # ── Model ─────────────────────────────────────────────────────────────
-    from src.models.d_lhm import DLHM
-    model = DLHM(cfg).to(DEVICE)
+    from src.models.gdhm import GDHM
+    model = GDHM(cfg).to(DEVICE)
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f"Trainable params: {n_params:,}")
 

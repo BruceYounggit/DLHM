@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Diversity-based Identity Selection for D-LHM Coarse-Stage Training.
+Diversity-based Identity Selection for GDHM Coarse-Stage Training.
 
 Selects N identities from MVHumanNet++ train set that maximize diversity in:
   - Clothing/appearance: DINOv2 ViT-S/14 features from front-view images
@@ -217,7 +217,7 @@ def farthest_point_sampling(
 # Main pipeline
 # ---------------------------------------------------------------------------
 def main():
-    parser = argparse.ArgumentParser(description="Select diverse identities for D-LHM training")
+    parser = argparse.ArgumentParser(description="Select diverse identities for GDHM training")
     parser.add_argument("--n", type=int, required=True, help="Number of identities to select")
     parser.add_argument("--output", type=str, required=True, help="Output file path (txt)")
     parser.add_argument("--features_cache", type=str, default=None,

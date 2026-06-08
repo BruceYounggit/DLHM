@@ -8,5 +8,5 @@ cd "$(dirname "$0")/.."
 export PYTHONPATH="$(pwd)/src:$PYTHONPATH"
 
 python -m src.giga.engine.eval \
-    --config configs/d_lhm_debug.yaml \
+    --config configs/gdhm_debug.yaml \
     "$@"

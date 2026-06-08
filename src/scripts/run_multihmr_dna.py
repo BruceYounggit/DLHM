@@ -5,7 +5,7 @@ Bypasses Video2MotionPipeline by calling model.py's load_model/forward_model
 directly, then converting camera-space output to world-space using transforms.json.
 
 Usage:
-    conda run -n diffuman4d python DLHM/src/scripts/run_multihmr_dna.py \
+    conda run -n diffuman4d python GDHM/src/scripts/run_multihmr_dna.py \
         --data_root /mnt/d/yunfei/Diffuman4D/data/dna_rendering_processed/0012_09 \
         --camera_id 00
 

@@ -6,10 +6,10 @@ then randomly samples T-frame windows for training with temporal fusion + dynami
 deformation + rigidity-weighted regularization + temporal losses.
 
 Usage (from LHM repo root):
-    conda run -n diffuman4d python DLHM/src/tests/test_stage2_mvhpp.py \
+    conda run -n diffuman4d python GDHM/src/tests/test_stage2_mvhpp.py \
         [--steps 3000] [--lr 5e-4] [--uv 256] [--feat 256] [--base_ch 32] \
         [--num_frames 8] [--temporal_type avg_pool] \
-        [--vis_every 300] [--out DLHM/results/stage2/v1]
+        [--vis_every 300] [--out GDHM/results/stage2/v1]
 """
 
 import argparse
@@ -26,7 +26,7 @@ import torch
 import torch.nn.functional as F
 from omegaconf import OmegaConf
 
-CFG_PATH = os.path.join(os.path.dirname(__file__), '..', 'configs', 'd_lhm_debug.yaml')
+CFG_PATH = os.path.join(os.path.dirname(__file__), '..', 'configs', 'gdhm_debug.yaml')
 DATA_ROOT = '/mnt/d/Datasets/MVHumanNet++/mvhumannet++_10demo/main'
 
 
@@ -176,7 +176,7 @@ def main():
     parser.add_argument('--vis_frame',     type=str,   default='middle',
                         choices=['first', 'middle', 'last'])
     parser.add_argument('--vis_every',     type=int,   default=300)
-    parser.add_argument('--out',           type=str,   default='DLHM/results/stage2/v1_mvhpp')
+    parser.add_argument('--out',           type=str,   default='GDHM/results/stage2/v1_mvhpp')
     parser.add_argument('--fg_weight',     type=float, default=10.0)
     parser.add_argument('--ssim_weight',   type=float, default=0.1)
     parser.add_argument('--seed',          type=int,   default=42)
@@ -324,8 +324,8 @@ def main():
               f"{img_mb:.0f} MB images")
 
     # ── Model ─────────────────────────────────────────────────────────────
-    from src.models.d_lhm import DLHM
-    model    = DLHM(cfg).to(DEVICE)
+    from src.models.gdhm import GDHM
+    model    = GDHM(cfg).to(DEVICE)
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f"Trainable params: {n_params:,}")
 

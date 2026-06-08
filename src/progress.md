@@ -1,4 +1,4 @@
-# D-LHM Progress
+# GDHM Progress
 
 ## Stage 1: Single-Frame Overfit ✅ (2026-05-10)
 
@@ -42,7 +42,7 @@ v5 trains on random T=4 windows from all 150 frames. Each frame seen ~81× on av
 ## Results Directory
 
 ```
-DLHM/results/
+GDHM/results/
 ├── stage1/v10/       # 30.3 dB — Stage 1 single-frame reference
 ├── stage2/v4/        # 27.87 dB — Fixed 4-frame avg-pool overfit
 └── stage2/v5/        # 20.85 dB — Full 150-frame sliding window

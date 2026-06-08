@@ -120,4 +120,4 @@ logging:
   log_every_n_steps: 50
   val_every_n_steps: 1000
   save_every_n_steps: 5000
-  output_dir: './outputs/d_lhm_debug'
+  output_dir: './outputs/gdhm_debug'

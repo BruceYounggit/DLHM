@@ -8,9 +8,9 @@ sequence (0012_09), periodically evaluating on a held-out VAL sequence
 Loss: weighted L1 (fg×10) + 0.1 × L1_mask
 
 Usage (from LHM repo root):
-    conda run -n diffuman4d python DLHM/src/tests/test_stage1_train_val.py \
+    conda run -n diffuman4d python GDHM/src/tests/test_stage1_train_val.py \
         [--steps 3000] [--lr 5e-4] [--uv 256] [--feat 256] [--base_ch 32] \
-        [--vis_every 300] [--out DLHM/results/stage1_trainval/v1]
+        [--vis_every 300] [--out GDHM/results/stage1_trainval/v1]
 """
 
 import argparse
@@ -28,7 +28,7 @@ import torch.nn.functional as F
 from omegaconf import OmegaConf
 
 DEVICE      = 'cuda' if torch.cuda.is_available() else 'cpu'
-CFG_PATH    = os.path.join(os.path.dirname(__file__), '..', 'configs', 'd_lhm_debug.yaml')
+CFG_PATH    = os.path.join(os.path.dirname(__file__), '..', 'configs', 'gdhm_debug.yaml')
 SEQ_CFG_PATH = os.path.join(os.path.dirname(__file__), '..', 'configs', 'dna_sequences.yaml')
 DATA_ROOT   = '/mnt/d/yunfei/Diffuman4D/data/dna_rendering_processed'
 
@@ -114,7 +114,7 @@ def main():
     parser.add_argument('--frame',     type=int,   default=0,
                         help='Frame index for both train and val')
     parser.add_argument('--vis_every', type=int,   default=300)
-    parser.add_argument('--out',       type=str,   default='DLHM/results/stage1_trainval/v1')
+    parser.add_argument('--out',       type=str,   default='GDHM/results/stage1_trainval/v1')
     parser.add_argument('--fg_weight', type=float, default=10.0)
     parser.add_argument('--bf16',      action='store_true', default=True)
     parser.add_argument('--val_mask_source', type=str, default='file',
@@ -157,8 +157,8 @@ def main():
     )
 
     # ── Model ─────────────────────────────────────────────────────────────
-    from src.models.d_lhm import DLHM
-    model    = DLHM(cfg).to(DEVICE)
+    from src.models.gdhm import GDHM
+    model    = GDHM(cfg).to(DEVICE)
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f"Trainable params: {n_params:,}")
 

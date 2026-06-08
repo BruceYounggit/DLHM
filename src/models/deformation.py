@@ -124,25 +124,34 @@ class DeformationModule(nn.Module):
         lbs_weights:      (B, N_gs, J)
         canonical.means:  (B, N_gs, 3)
         canonical.rotations: (B, N_gs, 4) quaternions
+
+        Chunked over N_gs to avoid (B, N_gs, J, 4, 4) intermediates that
+        cause OOM with large Gaussian counts (~100K+).
         """
         B, N_gs, J = lbs_weights.shape
         device = canonical.means.device
-        lbs_weights     = lbs_weights.to(device)
+        lbs_weights      = lbs_weights.to(device)
         joint_transforms = joint_transforms.to(device)
 
-        # Blend transform matrices: (B, N_gs, 4, 4)
-        # lbs_weights: (B, N_gs, J, 1, 1)  ×  joint_transforms: (B, 1, J, 4, 4)
-        T = (lbs_weights.unsqueeze(-1).unsqueeze(-1) * joint_transforms.unsqueeze(1)).sum(dim=2)
-        # T[b, n] = sum_j w[b,n,j] * M_j[b]
+        CHUNK = 16384
+        posed_means     = torch.empty(B, N_gs, 3, device=device, dtype=canonical.means.dtype)
+        posed_rotations = torch.empty(B, N_gs, 4, device=device, dtype=canonical.rotations.dtype)
 
-        # Transform positions
-        ones = torch.ones(B, N_gs, 1, device=canonical.means.device)
-        means_h = torch.cat([canonical.means, ones], dim=-1).unsqueeze(-1)   # (B, N_gs, 4, 1)
-        posed_means = (T @ means_h).squeeze(-1)[..., :3]                      # (B, N_gs, 3)
+        for start in range(0, N_gs, CHUNK):
+            end = min(start + CHUNK, N_gs)
+            w_chunk   = lbs_weights[:, start:end, :]         # (B, chunk, J)
+            means_chunk = canonical.means[:, start:end, :]   # (B, chunk, 3)
+            rots_chunk  = canonical.rotations[:, start:end, :]  # (B, chunk, 4)
 
-        # Transform rotations: apply rotation part of blended transform
-        R = T[..., :3, :3]                                                    # (B, N_gs, 3, 3)
-        posed_rotations = _rotate_quaternion_by_matrix(canonical.rotations, R)
+            # Blend: (B, chunk, J, 1, 1) × (B, 1, J, 4, 4) → sum over J → (B, chunk, 4, 4)
+            T = (w_chunk.unsqueeze(-1).unsqueeze(-1) * joint_transforms.unsqueeze(1)).sum(dim=2)
+
+            ones = torch.ones(B, end - start, 1, device=device)
+            means_h = torch.cat([means_chunk, ones], dim=-1).unsqueeze(-1)
+            posed_means[:, start:end, :] = (T @ means_h).squeeze(-1)[..., :3]
+
+            R = T[..., :3, :3]
+            posed_rotations[:, start:end, :] = _rotate_quaternion_by_matrix(rots_chunk, R)
 
         return GaussianParams(
             means=posed_means,
@@ -161,15 +170,17 @@ class DeformationModule(nn.Module):
         zeta_t, uv_feat,
         return_residuals: bool = False,
     ):
-        """Apply DynamicDeformNet residuals on top of LBS result.
+        """Apply DynamicDeformNet residuals on top of LBS result (chunked over N_gs).
 
         Returns:
             if return_residuals=False: GaussianParams (posed + residuals)
             if return_residuals=True:  (GaussianParams, dict with delta_mu/q/s)
         """
         B, N_gs = posed.means.shape[:2]
+        device = posed.means.device
+        dtype  = posed.means.dtype
 
-        # Build pose vector
+        # Build pose vector (shared across all Gaussians)
         pose_vec = _flatten_smplx_params(theta_t)                  # (B, pose_dim)
 
         velocity = torch.zeros_like(pose_vec)
@@ -180,26 +191,57 @@ class DeformationModule(nn.Module):
             prev_vel = _flatten_smplx_params(theta_tm1) - _flatten_smplx_params(theta_tm2)
             accel = velocity - prev_vel
 
-        pose_vec_exp = pose_vec.unsqueeze(1).expand(-1, N_gs, -1)
-        vel_exp      = velocity.unsqueeze(1).expand(-1, N_gs, -1)
-        accel_exp    = accel.unsqueeze(1).expand(-1, N_gs, -1)
+        # Prepare per-Gaussian-independent inputs (compact, expanded via view at cat time)
+        pose_b = pose_vec.unsqueeze(1)      # (B, 1, pose_dim)
+        vel_b  = velocity.unsqueeze(1)
+        acc_b  = accel.unsqueeze(1)
 
-        parts = [posed.means, pose_vec_exp, vel_exp, accel_exp]
-
-        # Always pad to full in_dim so DynamicDeformNet weights don't depend on runtime args
-        device = posed.means.device
-        dtype  = posed.means.dtype
+        # Padding for missing features — use (B, 1, D) expand to avoid materialising
         if zeta_t is not None:
-            parts.append(zeta_t.unsqueeze(1).expand(-1, N_gs, -1))
+            zeta_b = zeta_t.unsqueeze(1)    # (B, 1, zeta_dim)
         else:
-            parts.append(torch.zeros(B, N_gs, self.deform_net._zeta_dim, device=device, dtype=dtype))
+            zeta_b = torch.zeros(B, 1, self.deform_net._zeta_dim, device=device, dtype=dtype)
         if uv_feat is not None:
-            parts.append(uv_feat)
+            uv_b = uv_feat                  # (B, N_gs, uv_dim) — chunked below
+            uv_dim = uv_feat.shape[-1]
+            has_uv = True
         else:
-            parts.append(torch.zeros(B, N_gs, self.deform_net._uv_dim, device=device, dtype=dtype))
+            uv_b = torch.zeros(B, 1, self.deform_net._uv_dim, device=device, dtype=dtype)
+            uv_dim = self.deform_net._uv_dim
+            has_uv = False
 
-        x = torch.cat(parts, dim=-1)                                # (B, N_gs, in_dim)
-        delta_mu, delta_q, delta_s = self.deform_net(x)
+        CHUNK = 16384
+        delta_mu_chunks = []
+        delta_q_chunks  = []
+        delta_s_chunks  = []
+
+        for start in range(0, N_gs, CHUNK):
+            end = min(start + CHUNK, N_gs)
+            c = end - start
+
+            # Build parts for this chunk (expand shared tensors to chunk size)
+            parts = [
+                posed.means[:, start:end, :],                     # (B, c, 3)
+                pose_b.expand(-1, c, -1),                         # (B, c, pose_dim)
+                vel_b.expand(-1, c, -1),
+                acc_b.expand(-1, c, -1),
+                zeta_b.expand(-1, c, -1),                         # (B, c, zeta_dim)
+            ]
+            if has_uv:
+                parts.append(uv_b[:, start:end, :])               # (B, c, uv_dim)
+            else:
+                parts.append(uv_b.expand(-1, c, -1))
+
+            x = torch.cat(parts, dim=-1)                           # (B, c, in_dim)
+            d_mu, d_q, d_s = self.deform_net(x)
+
+            delta_mu_chunks.append(d_mu)
+            delta_q_chunks.append(d_q)
+            delta_s_chunks.append(d_s)
+
+        delta_mu = torch.cat(delta_mu_chunks, dim=1)              # (B, N_gs, 3)
+        delta_q  = torch.cat(delta_q_chunks,  dim=1)              # (B, N_gs, 4)
+        delta_s  = torch.cat(delta_s_chunks,  dim=1)              # (B, N_gs, 3)
 
         delta_mu = delta_mu.clamp(-self.max_offset, self.max_offset)
         delta_s  = delta_s.clamp(-self.max_scale_delta, self.max_scale_delta)
@@ -269,10 +311,7 @@ class DynamicDeformNet(nn.Module):
             delta_rotation: (B, N_gs, 4) unit quaternion increment
             delta_scale:    (B, N_gs, 3)
         """
-        # Run backbone in fp32 to avoid bf16 overflow in SiLU activations
-        with torch.amp.autocast('cuda', enabled=False):
-            feat = self.backbone(x.float())
-        feat = feat.to(x.dtype)
+        feat = self.backbone(x)
 
         delta_mu = self.head_mu(feat)
         delta_q  = self.head_q(feat)

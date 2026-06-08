@@ -9,10 +9,10 @@ LBS → per-frame rendering → per-frame loss.
 Loss: L_rgb + w_ssim * L_ssim + 0.1 * L_mask
 
 Usage (from LHM repo root):
-    conda run -n diffuman4d python DLHM/src/tests/test_stage2_overfit.py \
+    conda run -n diffuman4d python GDHM/src/tests/test_stage2_overfit.py \
         [--steps 3000] [--lr 5e-4] [--uv 256] [--feat 256] [--base_ch 32] \
         [--num_frames 4] [--total_frames 150] [--temporal_type avg_pool] \
-        [--ssim_weight 0.1] [--vis_every 300] [--out DLHM/results/stage2/v5]
+        [--ssim_weight 0.1] [--vis_every 300] [--out GDHM/results/stage2/v5]
 """
 
 import argparse
@@ -31,7 +31,7 @@ import torch.nn.functional as F
 from omegaconf import OmegaConf
 
 DEVICE   = 'cuda' if torch.cuda.is_available() else 'cpu'
-CFG_PATH = os.path.join(os.path.dirname(__file__), '..', 'configs', 'd_lhm_debug.yaml')
+CFG_PATH = os.path.join(os.path.dirname(__file__), '..', 'configs', 'gdhm_debug.yaml')
 DATA_ROOT = '/mnt/d/yunfei/Diffuman4D/data/dna_rendering_processed/0012_09'
 
 # Lazy-initialized LPIPS model (AlexNet backbone, lightweight)
@@ -216,7 +216,7 @@ def main():
                         choices=['first', 'middle', 'last'],
                         help='Which frame in the window to visualize')
     parser.add_argument('--vis_every',     type=int,   default=300)
-    parser.add_argument('--out',           type=str,   default='DLHM/results/stage2/v5')
+    parser.add_argument('--out',           type=str,   default='GDHM/results/stage2/v5')
     parser.add_argument('--fg_weight',     type=float, default=10.0)
     parser.add_argument('--ssim_weight',   type=float, default=0.1,
                         help='SSIM loss weight (0 = disable)')
@@ -266,8 +266,8 @@ def main():
     print(f"[Data] Full batch on CPU: {total_T} frames, {img_mb:.0f} MB images")
 
     # ── Model ─────────────────────────────────────────────────────────────
-    from src.models.d_lhm import DLHM
-    model    = DLHM(cfg).to(DEVICE)
+    from src.models.gdhm import GDHM
+    model    = GDHM(cfg).to(DEVICE)
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f"Trainable params: {n_params:,}")
 

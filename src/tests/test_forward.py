@@ -11,12 +11,12 @@ sys.path.insert(0, '/mnt/d/yunfei/LHM')
 
 import torch
 from omegaconf import OmegaConf
-from src.models.d_lhm import DLHM
+from src.models.gdhm import GDHM
 from src.data.debug_dataset import DebugSingleSequenceDataset
 from torch.utils.data import DataLoader
 
 
-CFG_PATH   = os.path.join(os.path.dirname(__file__), '..', 'configs', 'd_lhm_debug.yaml')
+CFG_PATH   = os.path.join(os.path.dirname(__file__), '..', 'configs', 'gdhm_debug.yaml')
 DATA_ROOT  = '/mnt/d/yunfei/Diffuman4D/data/dna_rendering_processed/0012_09'
 DEVICE     = 'cuda' if torch.cuda.is_available() else 'cpu'
 
@@ -56,7 +56,7 @@ def test_forward():
              for k, v in batch.items()}
 
     print("[2] Building model…")
-    model = DLHM(cfg).to(DEVICE)
+    model = GDHM(cfg).to(DEVICE)
     print(f"    Parameters: {sum(p.numel() for p in model.parameters())/1e6:.1f}M")
 
     print("[3] Forward pass…")

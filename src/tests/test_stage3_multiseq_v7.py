@@ -1,7 +1,7 @@
 """
 Stage 3 v7: Persistent + Adaptive Residual Gaussian pretrain.
 
-Same coarse-fine pipeline as v6, but uses DLHMv7 which adds:
+Same coarse-fine pipeline as v6, but uses GDHMv7 which adds:
   - ResidualGaussianHead: N_res learned queries → additional Gaussians
   - Residual Gaussians are NOT UV-bound: predicted UV coords sampled from LUTs
   - Residual LBS weights via bilinear interpolation of full skinning weight map
@@ -9,13 +9,13 @@ Same coarse-fine pipeline as v6, but uses DLHMv7 which adds:
 
 Usage:
   # Smoke test (5 steps)
-  python DLHM/src/tests/test_stage3_multiseq_v7.py --steps 5
+  python GDHM/src/tests/test_stage3_multiseq_v7.py --steps 5
 
   # 100-step convergence check
-  python DLHM/src/tests/test_stage3_multiseq_v7.py --steps 100
+  python GDHM/src/tests/test_stage3_multiseq_v7.py --steps 100
 
   # Full pretrain
-  python DLHM/src/tests/test_stage3_multiseq_v7.py --steps 3000
+  python GDHM/src/tests/test_stage3_multiseq_v7.py --steps 3000
 """
 
 import argparse
@@ -34,7 +34,7 @@ import torch
 import torch.nn.functional as F
 from omegaconf import OmegaConf
 
-CFG_PATH = os.path.join(os.path.dirname(__file__), '..', 'configs', 'd_lhm_debug.yaml')
+CFG_PATH = os.path.join(os.path.dirname(__file__), '..', 'configs', 'gdhm_debug.yaml')
 DATA_ROOT = '/mnt/d/Datasets/MVHumanNet++/mvhumannet++_10demo/main'
 
 _SEQ_ID_TO_INDEX = {
@@ -224,7 +224,7 @@ def main():
     parser.add_argument('--temporal_type', type=str,   default='temporal_conv3d')
     parser.add_argument('--vis_frame',     type=str,   default='middle')
     parser.add_argument('--vis_every',     type=int,   default=500)
-    parser.add_argument('--out',           type=str,   default='DLHM/results/stage3/v7')
+    parser.add_argument('--out',           type=str,   default='GDHM/results/stage3/v7')
     parser.add_argument('--fg_weight',     type=float, default=10.0)
     parser.add_argument('--ssim_weight',   type=float, default=0.1)
     parser.add_argument('--seed',          type=int,   default=42)
@@ -391,8 +391,8 @@ def main():
               f"{mb:.0f} MB images, depth={has_depth}, normal={has_norm}")
 
     # ── Model ─────────────────────────────────────────────────────────────
-    from src.models.d_lhm_v7 import DLHMv7
-    model = DLHMv7(cfg).to(DEVICE)
+    from src.models.gdhm_v7 import GDHMv7
+    model = GDHMv7(cfg).to(DEVICE)
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f"Trainable params: {n_params:,}")
 

@@ -1,5 +1,5 @@
 """
-D-LHM v8: Structured-Sparse Persistent + Error-Gated Residual Gaussians.
+GDHM v8: Structured-Sparse Persistent + Error-Gated Residual Gaussians.
 
 v8 extends v7 with three key mechanisms that force the model to use the
 residual branch instead of saturating the persistent UV Gaussian capacity:
@@ -184,16 +184,16 @@ def _sanitize_gaussians(g: GaussianParams, label: str = "") -> GaussianParams:
     return g
 
 
-class DLHMv8(_pl_base):
+class GDHMv8(_pl_base):
     """
-    D-LHM v8: Structured-Sparse Persistent + Error-Gated Residual Gaussians.
+    GDHM v8: Structured-Sparse Persistent + Error-Gated Residual Gaussians.
 
     P0: UV Gaussian Dropout — randomly masks persistent opacity during training.
     P1: Temporal Error Gate — gates residuals in temporally unstable UV regions.
     P2: Pose-Conditioned Δ-Loss — frame-difference depth/normal regularisation.
 
     Args:
-        cfg: full OmegaConf config from d_lhm_debug.yaml
+        cfg: full OmegaConf config from gdhm_debug.yaml
     """
 
     def __init__(self, cfg: DictConfig):

@@ -17,7 +17,7 @@ Motivation:
 
 Expected: fg-PSNR > 22 dB; target 25 dB.
 
-Results saved to: /mnt/d/yunfei/LHM/DLHM/results/v8/
+Results saved to: /mnt/d/yunfei/LHM/GDHM/results/v8/
 """
 
 import sys, os, time
@@ -28,16 +28,16 @@ import torch
 import torch.nn.functional as F
 import torchvision.utils as vutils
 from omegaconf import OmegaConf
-from src.models.d_lhm import DLHM, _apply_lbs_positions, _slice_smplx_t
+from src.models.gdhm import GDHM, _apply_lbs_positions, _slice_smplx_t
 from src.data.debug_dataset import DebugSingleSequenceDataset
 
 
-CFG_PATH   = os.path.join(os.path.dirname(__file__), '..', 'configs', 'd_lhm_debug.yaml')
+CFG_PATH   = os.path.join(os.path.dirname(__file__), '..', 'configs', 'gdhm_debug.yaml')
 DATA_ROOT  = '/mnt/d/yunfei/Diffuman4D/data/dna_rendering_processed/0012_09'
 DEVICE     = 'cuda' if torch.cuda.is_available() else 'cpu'
 N_STEPS    = 3000
 VIS_EVERY  = 100
-VIS_DIR    = '/mnt/d/yunfei/LHM/DLHM/results/v8'
+VIS_DIR    = '/mnt/d/yunfei/LHM/GDHM/results/v8'
 UV_RES     = 512   # 4× more Gaussians than v4 (256² → 512²)
 
 SH_C0 = 0.28209479177387814
@@ -149,7 +149,7 @@ def main():
     batch = collate_fn([ds[0]])
     batch = move_batch(batch, DEVICE)
 
-    model = DLHM(cfg).to(DEVICE)
+    model = GDHM(cfg).to(DEVICE)
     N_gs  = int(model.uv_valid_mask.sum().item())
     print(f"\nN_gs = {N_gs:,}  (UV_RES={UV_RES}, {UV_RES**2//1000}K total UV points)")
 

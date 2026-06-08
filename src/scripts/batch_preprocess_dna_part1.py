@@ -9,7 +9,7 @@ Handles the 'Part 1' (with space) vs 'Part1' (no space) naming issue in gid.json
 by calling extract_images() directly instead of extract_dnar_images().
 
 Usage (from LHM repo root):
-    conda run -n diffuman4d python DLHM/src/scripts/batch_preprocess_dna_part1.py \
+    conda run -n diffuman4d python GDHM/src/scripts/batch_preprocess_dna_part1.py \
         [--seqs 0019_06 0022_10 ...] \
         [--camera_id 00] \
         [--skip_images] \
@@ -100,7 +100,7 @@ def run_multihmr_for_seq(seq: str, camera_id: str = "00") -> bool:
         print(f"  [SKIP] No images at {img_dir}")
         return False
 
-    multihmr_script = os.path.join(LHM_ROOT, "DLHM/src/scripts/run_multihmr_dna.py")
+    multihmr_script = os.path.join(LHM_ROOT, "GDHM/src/scripts/run_multihmr_dna.py")
     cmd = [
         "conda", "run", "-n", "diffuman4d",
         "python", multihmr_script,

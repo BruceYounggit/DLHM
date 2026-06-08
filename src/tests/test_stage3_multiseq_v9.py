@@ -17,13 +17,13 @@ Inherits all v8 mechanisms (P0 UV Dropout, P1 Temporal Gate, P2 Delta-Loss).
 
 Usage:
   # Smoke test (5 steps)
-  python DLHM/src/tests/test_stage3_multiseq_v9.py --steps 5
+  python GDHM/src/tests/test_stage3_multiseq_v9.py --steps 5
 
   # 100-step convergence check
-  python DLHM/src/tests/test_stage3_multiseq_v9.py --steps 100
+  python GDHM/src/tests/test_stage3_multiseq_v9.py --steps 100
 
   # Full pretrain
-  python DLHM/src/tests/test_stage3_multiseq_v9.py --steps 3000
+  python GDHM/src/tests/test_stage3_multiseq_v9.py --steps 3000
 """
 
 import argparse
@@ -42,7 +42,7 @@ import torch
 import torch.nn.functional as F
 from omegaconf import OmegaConf
 
-CFG_PATH = os.path.join(os.path.dirname(__file__), '..', 'configs', 'd_lhm_debug.yaml')
+CFG_PATH = os.path.join(os.path.dirname(__file__), '..', 'configs', 'gdhm_debug.yaml')
 
 # Default data roots — override via CLI
 TRAIN_DATA_ROOT = '/mnt/d/Datasets/MVHumanNet++/train'
@@ -250,7 +250,7 @@ def main():
     parser.add_argument('--temporal_type', type=str,   default='temporal_conv3d')
     parser.add_argument('--vis_frame',     type=str,   default='middle')
     parser.add_argument('--vis_every',     type=int,   default=500)
-    parser.add_argument('--out',           type=str,   default='DLHM/results/stage3/v9')
+    parser.add_argument('--out',           type=str,   default='GDHM/results/stage3/v9')
     parser.add_argument('--fg_weight',     type=float, default=10.0)
     parser.add_argument('--ssim_weight',   type=float, default=0.1)
     parser.add_argument('--seed',          type=int,   default=42)
@@ -285,7 +285,7 @@ def main():
     parser.add_argument('--val_seqs',      type=str,   nargs='+', default=None)
     parser.add_argument('--val_every',     type=int,   default=500)
     parser.add_argument('--coarse_ids_file', type=str,
-                        default='/mnt/d/yunfei/LHM/DLHM/results/diverse_identities_200.txt',
+                        default='/mnt/d/yunfei/LHM/GDHM/results/diverse_identities_200.txt',
                         help='File with pre-selected identity IDs for coarse phase (one per line)')
     parser.add_argument('--semantic_entropy_weight', type=float, default=0.01)
     parser.add_argument('--semantic_smoothness_weight', type=float, default=0.001)
@@ -530,8 +530,8 @@ def main():
     # Set num_identities dynamically based on discovered sequence count
     if hasattr(cfg.model, 'identity'):
         cfg.model.identity.num_identities = num_identities
-    from src.models.d_lhm_v9 import DLHMv9
-    model = DLHMv9(cfg).to(DEVICE)
+    from src.models.gdhm_v9 import GDHMv9
+    model = GDHMv9(cfg).to(DEVICE)
     if world_size > 1:
         dist.barrier()
         model = torch.nn.parallel.DistributedDataParallel(

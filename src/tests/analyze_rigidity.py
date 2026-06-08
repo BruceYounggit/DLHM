@@ -7,8 +7,8 @@ Loads a trained model, runs inference on a few windows, and:
 3. Computes correlation between rigidity and per-Gaussian motion
 
 Usage:
-    python DLHM/src/tests/analyze_rigidity.py \
-        --ckpt DLHM/results/stage2/v1_full/model_final.pt \
+    python GDHM/src/tests/analyze_rigidity.py \
+        --ckpt GDHM/results/stage2/v1_full/model_final.pt \
         --seq 100831 --gpu 1
 """
 
@@ -23,7 +23,7 @@ import numpy as np
 import torch
 from omegaconf import OmegaConf
 
-CFG_PATH = os.path.join(os.path.dirname(__file__), '..', 'configs', 'd_lhm_debug.yaml')
+CFG_PATH = os.path.join(os.path.dirname(__file__), '..', 'configs', 'gdhm_debug.yaml')
 DATA_ROOT = '/mnt/d/Datasets/MVHumanNet++/mvhumannet++_10demo/main'
 
 
@@ -38,7 +38,7 @@ def main():
     parser.add_argument('--base_ch', type=int, default=32)
     parser.add_argument('--num_frames', type=int, default=4)
     parser.add_argument('--num_views', type=int, default=2)
-    parser.add_argument('--out', type=str, default='DLHM/results/stage2/v1_full')
+    parser.add_argument('--out', type=str, default='GDHM/results/stage2/v1_full')
     args = parser.parse_args()
 
     DEVICE = f'cuda:{args.gpu}' if torch.cuda.is_available() else 'cpu'
@@ -56,8 +56,8 @@ def main():
     cfg.debug.num_frames = args.num_frames
     cfg.debug.num_views = args.num_views
 
-    from src.models.d_lhm import DLHM
-    model = DLHM(cfg).to(DEVICE)
+    from src.models.gdhm import GDHM
+    model = GDHM(cfg).to(DEVICE)
     model.eval()
 
     if os.path.exists(args.ckpt):

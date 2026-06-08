@@ -1,10 +1,10 @@
 # Experiment Protocol for MVHPP / MVHumanNet++
 
-This document defines the unified evaluation protocol for all compared methods in the DLHM benchmark.
+This document defines the unified evaluation protocol for all compared methods in the GDHM benchmark.
 
 The goal is to ensure fair comparison between:
 
-- Feed-forward generalizable methods (e.g., DLHM, 4DGT, Forge4D)
+- Feed-forward generalizable methods (e.g., GDHM, 4DGT, Forge4D)
 - Per-subject optimization methods (e.g., HumanNeRF, GauHuman, HUGS)
 - Hybrid avatar methods (e.g., LHM, RoGSplat)
 
@@ -142,7 +142,7 @@ To ensure fair comparison, all methods are grouped into two categories.
 ## 5.1 Feed-forward / Generalizable Methods
 
 Examples:
-- DLHM
+- GDHM
 - 4DGT
 - Forge4D
 - RoGSplat

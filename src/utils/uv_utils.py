@@ -22,7 +22,7 @@ from .smplx_utils import SMPLXUtils
 
 class UVUtils:
     """
-    Manages UV↔3D mappings for D-LHM.
+    Manages UV↔3D mappings for GDHM.
 
     Args:
         uv_resolution: UV texture resolution (H = W)

@@ -18,7 +18,7 @@ import pytorch_lightning as pl
 class VisCallback(pl.Callback):
     """
     Args:
-        vis_dir:      root directory for saved images (e.g. DLHM/results)
+        vis_dir:      root directory for saved images (e.g. GDHM/results)
         run_name:     sub-directory name (defaults to 'run')
         every_n_steps: save interval in training steps
         max_views:    how many views to save per step (saves first N views)
@@ -27,7 +27,7 @@ class VisCallback(pl.Callback):
 
     def __init__(
         self,
-        vis_dir: str = 'DLHM/results',
+        vis_dir: str = 'GDHM/results',
         run_name: str = 'run',
         every_n_steps: int = 500,
         max_views: int = 2,

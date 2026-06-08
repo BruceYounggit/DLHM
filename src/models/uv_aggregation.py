@@ -260,17 +260,12 @@ class TemporalConv3D(nn.Module):
             self._nan_in_temporal = True
             self._nan_location = 'temporal_input'
         x = uv_stack.permute(0, 2, 1, 3, 4)                   # (B, D, T, H, W)
-        # Force fp32 for temporal conv to avoid bf16 numerical issues
-        with torch.amp.autocast('cuda', enabled=False):
-            x_fp32 = x.float()
-            for i, (conv, norm) in enumerate(zip(self.convs, self.norms)):
-                x_fp32 = ckpt(self._layer, x_fp32, conv, norm, x_fp32.dtype,
-                              use_reentrant=False)
-                if torch.isnan(x_fp32).any() or torch.isinf(x_fp32).any():
-                    if not self._nan_in_temporal:
-                        self._nan_in_temporal = True
-                        self._nan_location = f'temporal_layer{i}'
-            x = x_fp32.to(dtype_in)
+        for i, (conv, norm) in enumerate(zip(self.convs, self.norms)):
+            x = self._layer(x, conv, norm, dtype_in)
+            if torch.isnan(x).any() or torch.isinf(x).any():
+                if not self._nan_in_temporal:
+                    self._nan_in_temporal = True
+                    self._nan_location = f'temporal_layer{i}'
         out = x.mean(dim=2)                                   # (B, D, H, W)
         if torch.isnan(out).any() or torch.isinf(out).any():
             if not self._nan_in_temporal:

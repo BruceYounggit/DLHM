@@ -13,11 +13,11 @@ SMPL-X initialization:
   - LBS maps T-pose UV positions to world space
   - UV points projected to image → bilinear color sample → set DC SH coefficients
 
-Results saved to: /mnt/d/yunfei/LHM/DLHM/results/v1/
+Results saved to: /mnt/d/yunfei/LHM/GDHM/results/v1/
 
 Usage:
     cd /mnt/d/yunfei/LHM
-    conda run -n diffuman4d python DLHM/src/tests/test_overfit_v3.py
+    conda run -n diffuman4d python GDHM/src/tests/test_overfit_v3.py
 """
 
 import sys, os, time
@@ -28,16 +28,16 @@ import torch
 import torch.nn.functional as F
 import torchvision.utils as vutils
 from omegaconf import OmegaConf
-from src.models.d_lhm import DLHM, _compute_psnr, _apply_lbs_positions, _slice_smplx_t
+from src.models.gdhm import GDHM, _compute_psnr, _apply_lbs_positions, _slice_smplx_t
 from src.data.debug_dataset import DebugSingleSequenceDataset
 
 
-CFG_PATH   = os.path.join(os.path.dirname(__file__), '..', 'configs', 'd_lhm_debug.yaml')
+CFG_PATH   = os.path.join(os.path.dirname(__file__), '..', 'configs', 'gdhm_debug.yaml')
 DATA_ROOT  = '/mnt/d/yunfei/Diffuman4D/data/dna_rendering_processed/0012_09'
 DEVICE     = 'cuda' if torch.cuda.is_available() else 'cpu'
 N_STEPS    = 3000
 VIS_EVERY  = 100
-VIS_DIR    = '/mnt/d/yunfei/LHM/DLHM/results/v1'
+VIS_DIR    = '/mnt/d/yunfei/LHM/GDHM/results/v1'
 UV_RES     = 256   # 4× more Gaussians than v2's 128
 
 SH_C0 = 0.28209479177387814   # DC SH coefficient constant
@@ -204,7 +204,7 @@ def main():
     print(f"SMPL-X global_orient: {sp['global_orient'][0, 0].tolist()}")
     print(f"SMPL-X transl:        {sp['transl'][0, 0].tolist()}")
 
-    model = DLHM(cfg).to(DEVICE)
+    model = GDHM(cfg).to(DEVICE)
 
     N_gs = int(model.uv_valid_mask.sum().item())
     print(f"\nN_gs (UV resolution={UV_RES}): {N_gs:,}")

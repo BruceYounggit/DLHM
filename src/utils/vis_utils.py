@@ -1,5 +1,5 @@
 """
-Visualization utilities for DLHM overfit and training scripts.
+Visualization utilities for GDHM overfit and training scripts.
 
 Provides:
   save_vis_grid()    — per-step comparison grid (GT input / GT white-bg / Pred white-bg / |Diff|×3)
@@ -381,6 +381,7 @@ def save_vis_grid(
     smplx_faces = None,         # (F, 3) numpy      mesh faces
     Ks: torch.Tensor = None,    # (V, 3, 3)          camera intrinsics
     viewmats: torch.Tensor = None,  # (V, 4, 4)      c2w OpenGL
+    subdir: str = 'vis',
 ):
     """
     Save a per-view comparison grid image.
@@ -392,7 +393,7 @@ def save_vis_grid(
     the camera view as a white wireframe on black background.  This reveals
     whether the initial body position aligns with GT before any offset learning.
 
-    Saved to: {out_dir}/vis/step_{step:04d}{tag}.png
+    Saved to: {out_dir}/{subdir}/step_{step:04d}{tag}.png
     """
     # Accept (B,V,...) or (V,...); always work on first batch element
     if pred_rgbs.dim() == 5:
@@ -474,9 +475,10 @@ def save_vis_grid(
               fill=(255, 255, 255), font=font)
     grid = np.concatenate([np.array(strip_pil), grid], axis=0)
 
-    os.makedirs(os.path.join(out_dir, 'vis'), exist_ok=True)
+    vis_dir = os.path.join(out_dir, subdir)
+    os.makedirs(vis_dir, exist_ok=True)
     fname = f'step_{step:05d}{tag}.png'
-    Image.fromarray(grid).save(os.path.join(out_dir, 'vis', fname))
+    Image.fromarray(grid).save(os.path.join(vis_dir, fname))
 
 
 # ── Loss curve ────────────────────────────────────────────────────────────────
@@ -497,7 +499,7 @@ def save_loss_curve(
       Row 4: Regularization losses (offset, rigidity_entropy, semantic_*)
       Row 5: Total loss
 
-    Saved to: {out_dir}/vis/loss_curve.png
+    Saved to: {out_dir}/vis/loss_curve.png (always under vis/)
     """
     if not log_rows:
         return
